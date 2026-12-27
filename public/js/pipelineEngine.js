@@ -112,24 +112,29 @@ export function parseExcelDate(val) {
   return null;
 }
 
-function cellVal(cell) {
-  if (!cell || cell.value === null || cell.value === undefined) return null;
-  const v = cell.value;
-  if (typeof v === 'object' && v.result !== undefined) return v.result;
-  if (typeof v === 'object' && v.richText) return v.richText.map((t) => t.text).join('');
-  return v;
+const yieldUi = () => new Promise((r) => setTimeout(r, 0));
+
+function readXlsxFast(arrayBuffer, extraOpts = {}) {
+  const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+  return window.XLSX.read(bytes, {
+    type: 'array',
+    cellStyles: false,
+    cellFormula: false,
+    cellHTML: false,
+    cellNF: false,
+    ...extraOpts,
+  });
 }
 
-function getSheetRows(ws, maxRows = 100000, maxCols = 25) {
-  const rows = [];
-  const limit = Math.min(ws.rowCount || 0, maxRows);
-  for (let r = 1; r <= limit; r++) {
-    const row = ws.getRow(r);
-    const arr = [];
-    for (let c = 1; c <= maxCols; c++) arr.push(cellVal(row.getCell(c)));
-    rows.push(arr);
+function sheetToRows(ws, maxRows = 0) {
+  if (!ws) return [];
+  const opts = { header: 1, raw: true, defval: null };
+  if (maxRows > 0 && ws['!ref']) {
+    const rng = window.XLSX.utils.decode_range(ws['!ref']);
+    rng.e.r = Math.min(rng.e.r, maxRows - 1);
+    opts.range = rng;
   }
-  return rows;
+  return window.XLSX.utils.sheet_to_json(ws, opts);
 }
 
 export function inferFsType(kode, nama = '') {
@@ -211,12 +216,12 @@ function findHeaderRow(rows) {
 function extractCoaFromWorkbook(wb) {
   const coa = [];
   const seen = new Set();
-  for (const ws of wb.worksheets) {
-    if (!/wp|coa|akun|tb|datacenter/i.test(ws.name)) continue;
-    const sample = getSheetRows(ws, 15, 10);
+  for (const name of wb.SheetNames) {
+    if (!/wp|coa|akun|tb|datacenter/i.test(name)) continue;
+    const rows = sheetToRows(wb.Sheets[name]);
     let kodeCol = -1; let namaCol = -1; let hdrIdx = -1;
-    for (let r = 0; r < sample.length; r++) {
-      sample[r].forEach((cell, c) => {
+    for (let r = 0; r < Math.min(15, rows.length); r++) {
+      (rows[r] || []).forEach((cell, c) => {
         if (cell === null || cell === undefined) return;
         const t = String(cell).trim().toLowerCase().replace(/\s+/g, ' ');
         if (['kode akun', 'kode', 'no akun', 'account code'].includes(t) && kodeCol < 0) kodeCol = c;
@@ -225,10 +230,10 @@ function extractCoaFromWorkbook(wb) {
       if (kodeCol >= 0 && namaCol >= 0) { hdrIdx = r; break; }
     }
     if (hdrIdx < 0) continue;
-    for (let r = hdrIdx + 2; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r);
-      const kode = String(cellVal(row.getCell(kodeCol + 1)) || '').trim();
-      const nama = String(cellVal(row.getCell(namaCol + 1)) || '').trim();
+    for (let r = hdrIdx + 1; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const kode = String(row[kodeCol] ?? '').trim();
+      const nama = String(row[namaCol] ?? '').trim();
       if (kode && nama && /^\d/.test(kode) && !seen.has(kode)) {
         seen.add(kode);
         coa.push({ kode_akun: kode, nama_akun: nama });
@@ -260,43 +265,64 @@ function suggestCounterAccount(sheetName, coa) {
 }
 
 export async function inspectExcelSheetsClient(arrayBuffer) {
-  const wb = new window.ExcelJS.Workbook();
-  await wb.xlsx.load(arrayBuffer);
-  const coaAccounts = extractCoaFromWorkbook(wb);
+  const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+  // Pass 1: read only top 20 rows of each sheet to find candidates & CoA tabs fast
+  const previewWb = readXlsxFast(bytes, { sheetRows: 20 });
+  await yieldUi();
+
+  const headerInfo = {};
+  const targetSheets = [];
+  for (const name of previewWb.SheetNames) {
+    const sample = sheetToRows(previewWb.Sheets[name], 15);
+    const { hdrIdx, colMap } = findHeaderRow(sample);
+    headerInfo[name] = { hdrIdx, colMap, isCandidate: hdrIdx >= 0 };
+    if (hdrIdx >= 0 || /wp|coa|akun|tb|datacenter/i.test(name)) {
+      targetSheets.push(name);
+    }
+  }
+
+  // Pass 2: parse full rows ONLY for candidate GL sheets + CoA sheets
+  const fullWb = targetSheets.length ? readXlsxFast(bytes, { sheets: targetSheets }) : previewWb;
+  await yieldUi();
+
+  const coaAccounts = extractCoaFromWorkbook(fullWb);
   const sheets = [];
 
-  for (const ws of wb.worksheets) {
-    const sample = getSheetRows(ws, 15, 20);
-    const { hdrIdx, colMap } = findHeaderRow(sample);
-    const isCandidate = hdrIdx >= 0;
+  for (const name of previewWb.SheetNames) {
+    const info = headerInfo[name];
     let hasSaldoAwal = false;
     let srcDebet = 0; let srcKredit = 0; let rowEstimate = 0;
+    let maxRow = 0;
 
-    if (isCandidate) {
-      for (let r = hdrIdx + 2; r <= ws.rowCount; r++) {
-        const row = ws.getRow(r);
-        const ket = colMap.keterangan !== undefined ? String(cellVal(row.getCell(colMap.keterangan + 1)) || '').trim() : '';
+    if (info.isCandidate && fullWb.Sheets[name]) {
+      const rows = sheetToRows(fullWb.Sheets[name]);
+      maxRow = rows.length;
+      const { hdrIdx, colMap } = info;
+      for (let r = hdrIdx + 1; r < rows.length; r++) {
+        const row = rows[r] || [];
+        const ket = colMap.keterangan !== undefined ? String(row[colMap.keterangan] ?? '').trim() : '';
         if (ket.toLowerCase().includes('saldo awal')) { hasSaldoAwal = true; continue; }
-        const dt = parseExcelDate(cellVal(row.getCell(colMap.tanggal + 1)));
-        const kode = String(cellVal(row.getCell(colMap.kode_akun + 1)) || '').trim();
+        const dt = parseExcelDate(row[colMap.tanggal]);
+        const kode = String(row[colMap.kode_akun] ?? '').trim();
         if (dt && kode) {
           rowEstimate++;
-          srcDebet += toFloat(cellVal(row.getCell(colMap.debet + 1)));
-          srcKredit += toFloat(cellVal(row.getCell(colMap.kredit + 1)));
+          srcDebet += toFloat(row[colMap.debet]);
+          srcKredit += toFloat(row[colMap.kredit]);
         }
       }
+      await yieldUi();
     }
-    const up = ws.name.trim().toUpperCase();
+    const up = name.trim().toUpperCase();
     const isMemo = /MEMO|JU|JURNAL|AJE/.test(up);
     const isBalNoAwal = !hasSaldoAwal && rowEstimate > 0 && Math.abs(srcDebet - srcKredit) < 0.01;
     const mode = (isMemo || isBalNoAwal) ? 'double_entry' : 'auto_mirror';
-    const [counterKode, counterNama] = (isCandidate && mode === 'auto_mirror') ? suggestCounterAccount(ws.name, coaAccounts) : ['', ''];
+    const [counterKode, counterNama] = (info.isCandidate && mode === 'auto_mirror') ? suggestCounterAccount(name, coaAccounts) : ['', ''];
 
     sheets.push({
-      name: ws.name,
-      max_row: ws.rowCount || 0,
-      is_candidate: isCandidate,
-      suggested: isCandidate,
+      name,
+      max_row: maxRow,
+      is_candidate: info.isCandidate,
+      suggested: info.isCandidate,
       mode,
       counter_kode: counterKode,
       counter_nama: counterNama,
@@ -308,31 +334,33 @@ export async function inspectExcelSheetsClient(arrayBuffer) {
 }
 
 export async function parseGlWorkbookClient(arrayBuffer, configs) {
-  const wb = new window.ExcelJS.Workbook();
-  await wb.xlsx.load(arrayBuffer);
+  const sheetNames = configs.map((c) => c.name);
+  const wb = readXlsxFast(arrayBuffer, { sheets: sheetNames });
+  await yieldUi();
+
   const extracted = [];
   const sheetStats = [];
 
   for (const cfg of configs) {
-    const ws = wb.getWorksheet(cfg.name);
+    const ws = wb.Sheets[cfg.name];
     if (!ws) continue;
-    const sample = getSheetRows(ws, 15, 20);
-    const { hdrIdx, colMap } = findHeaderRow(sample);
+    const rows = sheetToRows(ws);
+    const { hdrIdx, colMap } = findHeaderRow(rows.slice(0, 15));
     if (hdrIdx < 0) continue;
 
     let srcCount = 0; let mirCount = 0; let sDebet = 0; let sKredit = 0;
-    for (let r = hdrIdx + 2; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r);
-      const ket = colMap.keterangan !== undefined ? String(cellVal(row.getCell(colMap.keterangan + 1)) || '').trim() : '';
+    for (let r = hdrIdx + 1; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const ket = colMap.keterangan !== undefined ? String(row[colMap.keterangan] ?? '').trim() : '';
       if (ket.toLowerCase().includes('saldo awal')) continue;
-      const dt = parseExcelDate(cellVal(row.getCell(colMap.tanggal + 1)));
-      const kode = String(cellVal(row.getCell(colMap.kode_akun + 1)) || '').trim();
+      const dt = parseExcelDate(row[colMap.tanggal]);
+      const kode = String(row[colMap.kode_akun] ?? '').trim();
       if (!dt || !kode) continue;
 
-      const nama = colMap.nama_akun !== undefined ? String(cellVal(row.getCell(colMap.nama_akun + 1)) || '').trim() : '';
-      const ref = colMap.ref !== undefined ? String(cellVal(row.getCell(colMap.ref + 1)) || '').trim() : '';
-      const debet = toFloat(cellVal(row.getCell(colMap.debet + 1)));
-      const kredit = toFloat(cellVal(row.getCell(colMap.kredit + 1)));
+      const nama = colMap.nama_akun !== undefined ? String(row[colMap.nama_akun] ?? '').trim() : '';
+      const ref = colMap.ref !== undefined ? String(row[colMap.ref] ?? '').trim() : '';
+      const debet = toFloat(row[colMap.debet]);
+      const kredit = toFloat(row[colMap.kredit]);
 
       extracted.push({
         tanggal: dt, kode_akun: kode, nama_akun: nama, fs: inferFsType(kode, nama),
@@ -355,6 +383,7 @@ export async function parseGlWorkbookClient(arrayBuffer, configs) {
       final_rows: srcCount + mirCount, debet: Math.round(sDebet * 100) / 100,
       kredit: Math.round(sKredit * 100) / 100, variance: Math.round((sDebet - sKredit) * 100) / 100,
     });
+    await yieldUi();
   }
   return consolidateGlRowsClient(extracted, sheetStats);
 }
@@ -405,20 +434,20 @@ export function consolidateGlRowsClient(rawRows, sheetStats = null) {
 }
 
 export async function parsePriorYearReferenceClient(arrayBuffer, mode = 'B') {
-  const wb = new window.ExcelJS.Workbook();
-  await wb.xlsx.load(arrayBuffer);
+  const wb = readXlsxFast(arrayBuffer);
+  await yieldUi();
   const priorTb = {};
   let priorWpYears = [];
   const priorWpRows = [];
   let rolledLabaBerjalan = 0;
 
-  const wsTb = wb.worksheets.find((w) => w.name.trim().toLowerCase() === 'tb') ||
-    wb.worksheets.find((w) => /tb|trial/i.test(w.name)) || wb.worksheets[0];
-  if (wsTb) {
-    const sample = getSheetRows(wsTb, 15, 20);
+  const tbName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'tb') ||
+    wb.SheetNames.find((n) => /tb|trial/i.test(n)) || wb.SheetNames[0];
+  if (tbName && wb.Sheets[tbName]) {
+    const rows = sheetToRows(wb.Sheets[tbName]);
     let hdrIdx = -1; const colMap = {};
-    for (let r = 0; r < sample.length; r++) {
-      sample[r].forEach((cell, c) => {
+    for (let r = 0; r < Math.min(15, rows.length); r++) {
+      (rows[r] || []).forEach((cell, c) => {
         if (cell === null || cell === undefined) return;
         const t = String(cell).trim().toLowerCase().replace(/\s+/g, ' ');
         if (['kode akun', 'kode', 'account code', 'no akun'].includes(t)) colMap.kode = c;
@@ -431,15 +460,15 @@ export async function parsePriorYearReferenceClient(arrayBuffer, mode = 'B') {
     }
     if (hdrIdx >= 0) {
       const items = [];
-      for (let r = hdrIdx + 2; r <= wsTb.rowCount; r++) {
-        const row = wsTb.getRow(r);
-        const kode = String(cellVal(row.getCell(colMap.kode + 1)) || '').trim();
+      for (let r = hdrIdx + 1; r < rows.length; r++) {
+        const row = rows[r] || [];
+        const kode = String(row[colMap.kode] ?? '').trim();
         if (!kode || /^(total|jumlah)/i.test(kode)) continue;
-        const nama = colMap.nama !== undefined ? String(cellVal(row.getCell(colMap.nama + 1)) || '').trim() : '';
-        let fs = colMap.fs !== undefined ? String(cellVal(row.getCell(colMap.fs + 1)) || '').trim().toUpperCase() : '';
+        const nama = colMap.nama !== undefined ? String(row[colMap.nama] ?? '').trim() : '';
+        let fs = colMap.fs !== undefined ? String(row[colMap.fs] ?? '').trim().toUpperCase() : '';
         if (fs !== 'BS' && fs !== 'PL') fs = inferFsType(kode, nama);
-        const akhir = colMap.akhir !== undefined ? toFloat(cellVal(row.getCell(colMap.akhir + 1))) : 0;
-        let pengg = colMap.pengg !== undefined ? String(cellVal(row.getCell(colMap.pengg + 1)) || '').trim() : '';
+        const akhir = colMap.akhir !== undefined ? toFloat(row[colMap.akhir]) : 0;
+        let pengg = colMap.pengg !== undefined ? String(row[colMap.pengg] ?? '').trim() : '';
         if (!pengg) pengg = inferPenggolongan(kode, nama);
         items.push({ kode, nama, fs, akhir, pengg });
       }
@@ -460,13 +489,13 @@ export async function parsePriorYearReferenceClient(arrayBuffer, mode = 'B') {
   }
 
   if (mode === 'C') {
-    const wsWp = wb.worksheets.find((w) => w.name.trim().toLowerCase() === 'wp') ||
-      wb.worksheets.find((w) => /wp|working/i.test(w.name));
-    if (wsWp) {
-      const sample = getSheetRows(wsWp, 10, 20);
+    const wpName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'wp') ||
+      wb.SheetNames.find((n) => /wp|working/i.test(n));
+    if (wpName && wb.Sheets[wpName]) {
+      const rows = sheetToRows(wb.Sheets[wpName]);
       const yearCols = []; let sptCol = -1; let wpHdr = -1;
-      for (let r = 0; r < sample.length; r++) {
-        sample[r].forEach((cell, c) => {
+      for (let r = 0; r < Math.min(10, rows.length); r++) {
+        (rows[r] || []).forEach((cell, c) => {
           if (cell === null || cell === undefined) return;
           const s = String(cell).trim();
           if (s.toLowerCase() === 'penggolongan spt') sptCol = c;
@@ -476,12 +505,12 @@ export async function parsePriorYearReferenceClient(arrayBuffer, mode = 'B') {
       }
       priorWpYears = yearCols.map((y) => y.label);
       if (yearCols.length) {
-        for (let r = wpHdr + 2; r <= wsWp.rowCount; r++) {
-          const row = wsWp.getRow(r);
-          const desc = String(cellVal(row.getCell(1)) || '').trim();
+        for (let r = wpHdr + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const desc = String(row[0] ?? '').trim();
           if (!desc) continue;
-          const spt = sptCol >= 0 ? String(cellVal(row.getCell(sptCol + 1)) || '').trim() : '';
-          const histValues = yearCols.map((y) => Math.round(toFloat(cellVal(row.getCell(y.c + 1))) * 100) / 100);
+          const spt = sptCol >= 0 ? String(row[sptCol] ?? '').trim() : '';
+          const histValues = yearCols.map((y) => Math.round(toFloat(row[y.c]) * 100) / 100);
           priorWpRows.push({ description: desc, penggolongan_spt: spt, hist_values: histValues });
         }
       }
@@ -833,14 +862,13 @@ export function computeFinancialStatementsClient(wpResult) {
 }
 
 export async function parseFaWorkbookClient(arrayBuffer) {
-  const wb = new window.ExcelJS.Workbook();
-  await wb.xlsx.load(arrayBuffer);
-  const ws = wb.getWorksheet('FA') || wb.worksheets[0];
+  const wb = readXlsxFast(arrayBuffer);
+  const ws = wb.Sheets.FA || wb.Sheets[wb.SheetNames[0]];
   if (!ws) return [];
-  const rows = getSheetRows(ws);
+  const rows = sheetToRows(ws);
   let hdrIdx = -1;
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const joined = rows[i].map((c) => String(c || '').toUpperCase()).join(' ');
+    const joined = (rows[i] || []).map((c) => String(c || '').toUpperCase()).join(' ');
     if (joined.includes('KETERANGAN') && (joined.includes('HARGA PEROLEHAN') || joined.includes('GOLONGAN'))) {
       hdrIdx = i;
       break;
@@ -858,7 +886,7 @@ export async function parseFaWorkbookClient(arrayBuffer) {
 
   const assets = [];
   for (let r = hdrIdx + 1; r < rows.length; r++) {
-    const row = rows[r];
+    const row = rows[r] || [];
     const ket = cKet >= 0 ? String(row[cKet] || '').trim() : '';
     const cost = cCost >= 0 ? toFloat(row[cCost]) : 0;
     if (!ket && cost === 0) continue;
@@ -876,14 +904,13 @@ export async function parseFaWorkbookClient(arrayBuffer) {
 }
 
 export async function parseTbWorkbookClient(arrayBuffer) {
-  const wb = new window.ExcelJS.Workbook();
-  await wb.xlsx.load(arrayBuffer);
-  const ws = wb.getWorksheet('TB') || wb.worksheets[0];
+  const wb = readXlsxFast(arrayBuffer);
+  const ws = wb.Sheets.TB || wb.Sheets[wb.SheetNames[0]];
   if (!ws) return {};
-  const rows = getSheetRows(ws);
+  const rows = sheetToRows(ws);
   let hdrIdx = -1;
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const joined = rows[i].map((c) => String(c || '').toUpperCase()).join(' ');
+    const joined = (rows[i] || []).map((c) => String(c || '').toUpperCase()).join(' ');
     if (joined.includes('KODE AKUN') || joined.includes('NO AKUN')) {
       hdrIdx = i;
       break;
