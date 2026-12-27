@@ -16,9 +16,27 @@ from io import BytesIO
 from typing import Any, Dict, List
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+from openpyxl.styles import Alignment
 
+from excel_styles import (
+    ACCT_FMT,
+    BORDER_DATA as BORDER_CELL,
+    BORDER_TOTAL,
+    DATE_FMT,
+    FILL_HEADER as FILL_HDR,
+    FILL_OK,
+    FILL_SECTION as FILL_SUBHDR,
+    FILL_TOTAL,
+    FONT_DATA as FONT_REG,
+    FONT_HEADER as FONT_HDR,
+    FONT_SUBTITLE as FONT_SUB,
+    FONT_TITLE,
+    FONT_TOTAL as FONT_BOLD,
+    PCT_FMT,
+    apply_calibri_12_workbook,
+    auto_fit_columns as _auto_fit,
+    style_header_row as _style_header_row,
+)
 from pipeline_engine import (
     BS_LEFT_CURRENT,
     BS_LEFT_FIXED,
@@ -30,56 +48,6 @@ from pipeline_engine import (
     WP_TEMPLATE_LINES,
     _parse_date,
 )
-
-ACCT_FMT = '#,##0;(#,##0);"-"'
-PCT_FMT = '0.0%'
-DATE_FMT = 'yyyy-mm-dd'
-
-FONT_TITLE = Font(name='Calibri', size=14, bold=True, color='0F172A')
-FONT_SUB = Font(name='Calibri', size=11, bold=True, color='334155')
-FONT_HDR = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
-FONT_BOLD = Font(name='Calibri', size=10, bold=True, color='0F172A')
-FONT_REG = Font(name='Calibri', size=10, color='1E293B')
-
-FILL_HDR = PatternFill('solid', fgColor='1E3A8A')
-FILL_SUBHDR = PatternFill('solid', fgColor='EFF6FF')
-FILL_TOTAL = PatternFill('solid', fgColor='F1F5F9')
-FILL_OK = PatternFill('solid', fgColor='DCFCE7')
-FILL_WARN = PatternFill('solid', fgColor='FEF3C7')
-
-THIN = Side(style='thin', color='CBD5E1')
-MED_TOP = Side(style='thin', color='334155')
-DOUBLE_BOT = Side(style='double', color='334155')
-
-BORDER_CELL = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
-BORDER_TOTAL = Border(top=MED_TOP, bottom=DOUBLE_BOT, left=THIN, right=THIN)
-
-
-def _auto_fit(ws, min_w: int = 10, max_w: int = 44) -> None:
-    for col in ws.columns:
-        col_letter = get_column_letter(col[0].column)
-        longest = 0
-        for cell in col:
-            val = cell.value
-            if val is None:
-                continue
-            s = str(val)
-            if s.startswith('='):
-                # Estimate rendered width for formula cells
-                longest = max(longest, 15)
-            else:
-                longest = max(longest, len(s))
-        ws.column_dimensions[col_letter].width = max(min_w, min(max_w, longest + 4))
-
-
-def _style_header_row(ws, row_idx: int, col_count: int) -> None:
-    ws.row_dimensions[row_idx].height = 24
-    for c in range(1, col_count + 1):
-        cell = ws.cell(row_idx, c)
-        cell.font = FONT_HDR
-        cell.fill = FILL_HDR
-        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-        cell.border = BORDER_CELL
 
 
 def build_pipeline_workbook(
@@ -815,6 +783,7 @@ def build_pipeline_workbook(
             ws_status.cell(r, c).border = BORDER_CELL
 
     _auto_fit(ws_status)
+    apply_calibri_12_workbook(wb)
 
     buf = BytesIO()
     wb.save(buf)

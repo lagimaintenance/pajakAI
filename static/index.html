@@ -171,6 +171,7 @@
       <div class="mode-tabs">
         <button id="tabRkBtn" class="mode-tab active" type="button">1. Rekening Koran → GL</button>
         <button id="tabPipeBtn" class="mode-tab" type="button">2. Pipeline SPT 1771 (5 Langkah)</button>
+        <button id="tabSptBtn" class="mode-tab" type="button">3. Rekap SPT Masa</button>
       </div>
     </header>
 
@@ -593,6 +594,98 @@
         </div>
       </div>
     </div>
+
+    <!-- ========================================================= -->
+    <!-- MODE 3: REKAP SPT MASA (CORETAX 2025+ & LEGACY <=2024)    -->
+    <!-- ========================================================= -->
+    <div id="sptSection" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0 0 4px;">Rekap SPT Masa (PPN, PPh Unifikasi, PPh 21)</h2>
+            <p class="hint" style="margin:0;">Mendukung PDF <strong>CoreTax (2025+)</strong> dan <strong>DJP Online / Legacy (≤2024)</strong>. Ekspor menghasilkan tepat 3 sheet berformula aktif dengan styling Calibri 12.</p>
+          </div>
+          <button id="sptExportBtn" class="btn btn-success" type="button" disabled>Export 3-Sheet Excel (.xlsx)</button>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div>
+            <label for="sptFormatSelect">Format SPT</label>
+            <select id="sptFormatSelect">
+              <option value="auto">Auto-Detect (Default)</option>
+              <option value="coretax">CoreTax (2025+)</option>
+              <option value="legacy">DJP Online / Legacy (≤2024)</option>
+            </select>
+          </div>
+          <div>
+            <label for="sptNamaWp">Nama WP / PKP</label>
+            <input id="sptNamaWp" type="text" placeholder="Otomatis dari PDF..." />
+          </div>
+          <div>
+            <label for="sptTahun">Tahun Pajak</label>
+            <input id="sptTahun" type="number" value="2025" min="2000" max="2100" />
+          </div>
+        </div>
+
+        <div id="sptDropzone" class="dropzone" tabindex="0">
+          <div class="dropzone-title">Klik atau seret banyak PDF SPT Masa ke sini (PPN, Unifikasi, PPh 21)</div>
+          <div class="dropzone-sub">Otomatis mendeteksi format, jenis pajak, masa/tahun, dan status pembetulan (P0/P1/PN).</div>
+          <input id="sptFileInput" type="file" accept=".pdf" multiple class="hidden" />
+        </div>
+      </div>
+
+      <div id="sptAlerts"></div>
+
+      <div id="sptWorkspace" class="hidden">
+        <!-- 12x3 Matrix -->
+        <div class="card">
+          <h3>Matriks Status Upload (12 Masa × 3 Jenis Pajak)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Jenis SPT</th>
+                  <th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>Mei</th><th>Jun</th>
+                  <th>Jul</th><th>Agu</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Des</th>
+                </tr>
+              </thead>
+              <tbody id="sptMatrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Uploaded Files & Revision Override -->
+        <div class="card">
+          <h3>Daftar PDF Terunggah & Kontrol Pembetulan</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>File</th><th>Format</th><th>Jenis</th><th>Masa/Tahun</th><th>Status</th><th>Aktif</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="sptFilesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3-Tab Interactive Preview with Inline Editing -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+            <div class="mode-tabs">
+              <button class="mode-tab spt-subtab active" data-tax="PPN" type="button">PPN</button>
+              <button class="mode-tab spt-subtab" data-tax="PPh Unifikasi" type="button">PPh Unifikasi</button>
+              <button class="mode-tab spt-subtab" data-tax="PPh 21" type="button">PPh 21</button>
+            </div>
+            <span class="hint">Klik nilai angka pada tabel untuk mengedit manual sebelum ekspor Excel.</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead id="sptPreviewHead"></thead>
+              <tbody id="sptPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -605,18 +698,22 @@
     // ====== MODE SWITCHER ======
     const tabRkBtn = document.getElementById('tabRkBtn');
     const tabPipeBtn = document.getElementById('tabPipeBtn');
+    const tabSptBtn = document.getElementById('tabSptBtn');
     const rkSection = document.getElementById('rkSection');
     const pipeSection = document.getElementById('pipeSection');
+    const sptSection = document.getElementById('sptSection');
 
     function setMode(mode) {
-      const isRk = mode === 'rk';
-      tabRkBtn.classList.toggle('active', isRk);
-      tabPipeBtn.classList.toggle('active', !isRk);
-      rkSection.classList.toggle('hidden', !isRk);
-      pipeSection.classList.toggle('hidden', isRk);
+      tabRkBtn.classList.toggle('active', mode === 'rk');
+      tabPipeBtn.classList.toggle('active', mode === 'pipe');
+      tabSptBtn.classList.toggle('active', mode === 'spt');
+      rkSection.classList.toggle('hidden', mode !== 'rk');
+      pipeSection.classList.toggle('hidden', mode !== 'pipe');
+      sptSection.classList.toggle('hidden', mode !== 'spt');
     }
     tabRkBtn.onclick = () => setMode('rk');
     tabPipeBtn.onclick = () => setMode('pipe');
+    tabSptBtn.onclick = () => setMode('spt');
 
     // ====== EXISTING REKENING KORAN -> GL ======
     const dropzone = document.getElementById('dropzone');
@@ -1281,6 +1378,291 @@
       await runStep4();
       await runStep5();
       goToStep(1);
+    };
+
+    // ====== REKAP SPT MASA ======
+    const sptState = {
+      records: [],       // { id, active, ...record }
+      activeTaxTab: 'PPN',
+      nextId: 1,
+    };
+
+    const sptDropzone = document.getElementById('sptDropzone');
+    const sptFileInput = document.getElementById('sptFileInput');
+    const sptFormatSelect = document.getElementById('sptFormatSelect');
+    const sptExportBtn = document.getElementById('sptExportBtn');
+
+    sptDropzone.onclick = () => sptFileInput.click();
+    sptDropzone.ondragover = (e) => { e.preventDefault(); sptDropzone.classList.add('dragover'); };
+    sptDropzone.ondragleave = () => sptDropzone.classList.remove('dragover');
+    sptDropzone.ondrop = (e) => { e.preventDefault(); sptDropzone.classList.remove('dragover'); uploadSptPdfs(e.dataTransfer.files); };
+    sptFileInput.onchange = (e) => { uploadSptPdfs(e.target.files); sptFileInput.value = ''; };
+    sptFormatSelect.onchange = () => renderSptAll();
+
+    document.querySelectorAll('.spt-subtab').forEach(btn => {
+      btn.onclick = () => {
+        sptState.activeTaxTab = btn.dataset.tax;
+        document.querySelectorAll('.spt-subtab').forEach(b => b.classList.toggle('active', b === btn));
+        renderSptPreview();
+      };
+    });
+
+    async function uploadSptPdfs(fileList) {
+      const files = Array.from(fileList || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      if (!files.length) return;
+      const form = new FormData();
+      files.forEach(f => form.append('files', f));
+      form.append('forced_format', sptFormatSelect.value);
+
+      const res = await fetch('/api/spt-masa/parse', { method: 'POST', body: form });
+      const data = await res.json();
+
+      const alerts = [];
+      if (data.errors && data.errors.length) {
+        alerts.push(`<div class="alert alert-error"><strong>Gagal membaca ${data.errors.length} PDF:</strong><ul>${data.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`);
+      }
+
+      for (const rec of (data.records || [])) {
+        sptState.records.push({ id: sptState.nextId++, active: true, ...rec });
+      }
+      autoActivateHighestRevisions();
+
+      // Auto-fill WP name & year if empty
+      const firstRec = sptState.records[0];
+      if (firstRec) {
+        if (!document.getElementById('sptNamaWp').value && firstRec.meta.nama_wp) {
+          document.getElementById('sptNamaWp').value = firstRec.meta.nama_wp;
+        }
+        if (firstRec.meta.tahun) {
+          document.getElementById('sptTahun').value = firstRec.meta.tahun;
+        }
+      }
+
+      renderSptAll(alerts);
+    }
+
+    function autoActivateHighestRevisions() {
+      const best = {};
+      for (const r of sptState.records) {
+        const key = `${r.format}|${r.tax_type}|${r.meta.masa}`;
+        if (!best[key] || r.meta.pembetulan > best[key].meta.pembetulan) {
+          best[key] = r;
+        }
+      }
+      for (const r of sptState.records) {
+        const key = `${r.format}|${r.tax_type}|${r.meta.masa}`;
+        r.active = (best[key] === r);
+      }
+    }
+
+    function getTargetSptFormat() {
+      const sel = sptFormatSelect.value;
+      if (sel !== 'auto') return sel;
+      const fmts = [...new Set(sptState.records.map(r => r.format))];
+      return fmts[0] || 'coretax';
+    }
+
+    function renderSptAll(extraAlerts = []) {
+      const hasRecs = sptState.records.length > 0;
+      document.getElementById('sptWorkspace').classList.toggle('hidden', !hasRecs);
+      sptExportBtn.disabled = !hasRecs;
+
+      const fmts = [...new Set(sptState.records.map(r => r.format))];
+      const alerts = [...extraAlerts];
+      if (fmts.length > 1) {
+        alerts.push('<div class="alert alert-warn"><strong>Peringatan Format Campuran:</strong> Terdeteksi PDF CoreTax dan Legacy sekaligus. Pilih <code>CoreTax (2025+)</code> atau <code>Legacy (≤2024)</code> pada Format SPT di atas agar ekspor 3-sheet konsisten.</div>');
+      }
+      document.getElementById('sptAlerts').innerHTML = alerts.join('');
+
+      renderSptMatrix();
+      renderSptFilesTable();
+      renderSptPreview();
+    }
+
+    function renderSptMatrix() {
+      const targetFmt = getTargetSptFormat();
+      const types = ['PPN', 'PPh Unifikasi', 'PPh 21'];
+      const tbody = document.getElementById('sptMatrixBody');
+      tbody.innerHTML = types.map(tt => {
+        const cells = [];
+        for (let m = 1; m <= 12; m++) {
+          const rec = sptState.records.find(r => r.active && r.format === targetFmt && r.tax_type === tt && r.meta.masa === m);
+          cells.push(rec
+            ? `<td><span class="badge badge-ok">OK (${esc(rec.meta.status_code)})</span></td>`
+            : `<td style="color:var(--muted);text-align:center;">-</td>`);
+        }
+        return `<tr><td><strong>${esc(tt)}</strong></td>${cells.join('')}</tr>`;
+      }).join('');
+    }
+
+    function renderSptFilesTable() {
+      const tbody = document.getElementById('sptFilesBody');
+      tbody.innerHTML = sptState.records.map(r => `
+        <tr>
+          <td>${esc(r.filename)}</td>
+          <td><span class="badge" style="background:#f1f5f9;color:#334155;">${r.format === 'coretax' ? 'CoreTax' : 'Legacy'}</span></td>
+          <td>${esc(r.tax_type)}</td>
+          <td>Masa ${r.meta.masa} / ${r.meta.tahun}</td>
+          <td><span class="badge ${r.meta.pembetulan > 0 ? 'badge-warn' : 'badge-ok'}">${esc(r.meta.status_code)}</span></td>
+          <td><input type="radio" name="act_${esc(r.format)}_${esc(r.tax_type)}_${r.meta.masa}" ${r.active ? 'checked' : ''} data-id="${r.id}" class="spt-act-radio" /></td>
+          <td><button class="btn btn-secondary btn-sm spt-rm-btn" data-id="${r.id}" type="button">Hapus</button></td>
+        </tr>`).join('');
+
+      tbody.querySelectorAll('.spt-act-radio').forEach(el => {
+        el.onchange = () => {
+          const id = Number(el.dataset.id);
+          const target = sptState.records.find(x => x.id === id);
+          if (!target) return;
+          for (const x of sptState.records) {
+            if (x.format === target.format && x.tax_type === target.tax_type && x.meta.masa === target.meta.masa) {
+              x.active = (x.id === id);
+            }
+          }
+          renderSptAll();
+        };
+      });
+      tbody.querySelectorAll('.spt-rm-btn').forEach(el => {
+        el.onclick = () => {
+          const id = Number(el.dataset.id);
+          sptState.records = sptState.records.filter(x => x.id !== id);
+          autoActivateHighestRevisions();
+          renderSptAll();
+        };
+      });
+    }
+
+    function renderSptPreview() {
+      const targetFmt = getTargetSptFormat();
+      const tt = sptState.activeTaxTab;
+      const activeByMonth = {};
+      for (const r of sptState.records) {
+        if (r.active && r.format === targetFmt && r.tax_type === tt) {
+          activeByMonth[r.meta.masa] = r;
+        }
+      }
+      const head = document.getElementById('sptPreviewHead');
+      const body = document.getElementById('sptPreviewBody');
+      const monthsLoaded = Object.keys(activeByMonth).map(Number).sort((a, b) => a - b);
+
+      if (!monthsLoaded.length) {
+        head.innerHTML = '<tr><th>Info</th></tr>';
+        body.innerHTML = `<tr><td style="color:var(--muted);">Belum ada PDF ${esc(tt)} (${targetFmt === 'coretax' ? 'CoreTax' : 'Legacy'}) yang aktif.</td></tr>`;
+        return;
+      }
+
+      const mNames = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+      if (tt === 'PPN') {
+        head.innerHTML = `<tr><th>Kode</th><th>Uraian</th>${monthsLoaded.map(m => `<th class="num">${mNames[m-1]} DPP</th><th class="num">${mNames[m-1]} PPN</th>`).join('')}</tr>`;
+        const keys = targetFmt === 'coretax'
+          ? ['I.A.1','I.A.2','I.A.3','I.A.4','I.A.5','I.A.6','I.A.7','I.A.8','I.A.9','I.B','II.A','II.B','II.C','II.D','II.E','II.F','II.H','II.I']
+          : ['I.A.1','I.A.2','I.A.3','I.A.4','I.A.5','I.B','AB_II_A','AB_II_B','AB_II_C'];
+        body.innerHTML = keys.map(k => `
+          <tr>
+            <td><strong>${esc(k)}</strong></td><td>${esc(k)}</td>
+            ${monthsLoaded.map(m => {
+              const rec = activeByMonth[m];
+              const item = rec.data[k] || { dpp: 0, ppn: 0 };
+              return `
+                <td class="num"><input class="inline-input spt-edit-ppn" data-id="${rec.id}" data-key="${k}" data-field="dpp" type="number" value="${item.dpp || 0}" style="text-align:right;width:120px;" /></td>
+                <td class="num"><input class="inline-input spt-edit-ppn" data-id="${rec.id}" data-key="${k}" data-field="ppn" type="number" value="${item.ppn || 0}" style="text-align:right;width:120px;" /></td>`;
+            }).join('')}
+          </tr>`).join('');
+        body.querySelectorAll('.spt-edit-ppn').forEach(inp => inp.onchange = () => {
+          const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+          if (!rec) return;
+          rec.data[inp.dataset.key] = rec.data[inp.dataset.key] || { dpp: 0, ppn: 0 };
+          rec.data[inp.dataset.key][inp.dataset.field] = Number(inp.value || 0);
+        });
+      } else if (tt === 'PPh Unifikasi') {
+        head.innerHTML = `<tr><th>Pos</th>${monthsLoaded.map(m => targetFmt === 'coretax'
+          ? `<th class="num">${mNames[m-1]} Setor Sendiri</th><th class="num">${mNames[m-1]} Pot/Put</th><th class="num">${mNames[m-1]} Harus Disetor</th>`
+          : `<th class="num">${mNames[m-1]} Terutang</th><th class="num">${mNames[m-1]} Disetor</th>`).join('')}</tr>`;
+        const keys = targetFmt === 'coretax' ? ['1','2','3','4','5'] : ['1','2','4','5','6','7','8','11'];
+        const labels = targetFmt === 'coretax'
+          ? {'1':'1. PPh Pasal 4(2)','2':'2. PPh Pasal 15','3':'3. PPh Pasal 22','4':'4. PPh Pasal 23','5':'5. PPh Pasal 26'}
+          : {'1':'1. Pasal 4(2) Setor Sendiri','2':'2. Pasal 15 Setor Sendiri','4':'4. Pasal 22','5':'5. Pasal 26','6':'6. Pasal 23','7':'7. Pasal 4(2)','8':'8. Pasal 15','11':'11. SPT Dibetulkan'};
+        body.innerHTML = keys.map(k => `
+          <tr>
+            <td><strong>${esc(labels[k])}</strong></td>
+            ${monthsLoaded.map(m => {
+              const rec = activeByMonth[m];
+              const arr = rec.data.rows[k] || [0,0,0,0,0,0];
+              if (targetFmt === 'coretax') {
+                return `
+                  <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="1" type="number" value="${arr[1]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><strong>${fmtNum((arr[0]||0)+(arr[1]||0)-(arr[2]||0))}</strong></td>`;
+              }
+              return `
+                <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:110px;" /></td>
+                <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="2" type="number" value="${arr[2]||0}" style="text-align:right;width:110px;" /></td>`;
+            }).join('')}
+          </tr>`).join('');
+        body.querySelectorAll('.spt-edit-unif').forEach(inp => inp.onchange = () => {
+          const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+          if (!rec) return;
+          rec.data.rows[inp.dataset.key][Number(inp.dataset.idx)] = Number(inp.value || 0);
+          renderSptPreview();
+        });
+      } else {
+        head.innerHTML = `<tr><th>Uraian</th>${monthsLoaded.map(m => targetFmt === 'coretax'
+          ? `<th class="num">${mNames[m-1]} (Rp)</th>`
+          : `<th class="num">${mNames[m-1]} Penerima</th><th class="num">${mNames[m-1]} Bruto</th><th class="num">${mNames[m-1]} Pajak</th>`).join('')}</tr>`;
+        if (targetFmt === 'coretax') {
+          const keys = [['B_1','PPh 21 Dipotong (411121-100)'],['B_2','Kelebihan Masa Sebelumnya'],['B_3','Pembayaran SP2D'],['B_5','SPT Dibetulkan'],['B_DTP','PPh 21 DTP'],['C_1','PPh 26 Dipotong (411127-100)'],['C_DTP','PPh 26 DTP']];
+          body.innerHTML = keys.map(([k, lbl]) => `
+            <tr>
+              <td><strong>${esc(lbl)}</strong></td>
+              ${monthsLoaded.map(m => {
+                const rec = activeByMonth[m];
+                return `<td class="num"><input class="inline-input spt-edit-21" data-id="${rec.id}" data-key="${k}" type="number" value="${rec.data[k]||0}" style="text-align:right;width:120px;" /></td>`;
+              }).join('')}
+            </tr>`).join('');
+          body.querySelectorAll('.spt-edit-21').forEach(inp => inp.onchange = () => {
+            const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+            if (rec) rec.data[inp.dataset.key] = Number(inp.value || 0);
+          });
+        } else {
+          const keys = ['1','2','3','4a','4b','4c','4d','4e','4f','5','6','7','8','9','10','12','13','16','18'];
+          body.innerHTML = keys.map(k => `
+            <tr>
+              <td><strong>${esc(k)}</strong></td>
+              ${monthsLoaded.map(m => {
+                const rec = activeByMonth[m];
+                const arr = rec.data.rows[k] || [0,0,0];
+                return `
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:80px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="1" type="number" value="${arr[1]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="2" type="number" value="${arr[2]||0}" style="text-align:right;width:110px;" /></td>`;
+              }).join('')}
+            </tr>`).join('');
+          body.querySelectorAll('.spt-edit-21l').forEach(inp => inp.onchange = () => {
+            const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+            if (rec) rec.data.rows[inp.dataset.key][Number(inp.dataset.idx)] = Number(inp.value || 0);
+          });
+        }
+      }
+    }
+
+    sptExportBtn.onclick = async () => {
+      const targetFmt = getTargetSptFormat();
+      const active = sptState.records.filter(r => r.active && r.format === targetFmt);
+      const res = await fetch('/api/spt-masa/export-xlsx', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format: targetFmt,
+          nama_wp: document.getElementById('sptNamaWp').value || 'WAJIB PAJAK',
+          tahun: Number(document.getElementById('sptTahun').value || 2025),
+          records: active,
+        }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Rekap_SPT_Masa_${document.getElementById('sptTahun').value || 2025}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     };
   </script>
 </body>

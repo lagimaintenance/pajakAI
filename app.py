@@ -35,6 +35,8 @@ from pipeline_engine import (
     parse_tb_workbook,
 )
 from pipeline_excel import build_pipeline_workbook
+from spt_masa_parser import parse_spt_masa_pdf
+from spt_masa_excel import build_spt_masa_workbook
 
 GagalBaca = ParsingError
 
@@ -145,8 +147,11 @@ def buat_excel(statements, company: str, code: str) -> bytes:
         # berakhir di transaksi terakhir; tidak ada data bank contoh.
         if ws.max_row >= row_num:
             ws.delete_rows(row_num, ws.max_row - row_num + 1)
-        # Header, font, border, format tanggal/angka, dan lebar kolom
-        # sengaja TIDAK diubah agar sesuai persis dengan contoh.
+
+        from excel_styles import FILL_HEADER, apply_calibri_12_workbook
+        for col in range(1, 11):
+            ws.cell(5, col).fill = FILL_HEADER
+        apply_calibri_12_workbook(book)
 
         buffer = BytesIO()
         book.save(buffer)
@@ -489,6 +494,59 @@ async def api_export_xlsx(payload: dict = Body(...)):
         media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={
             'Content-Disposition': f'attachment; filename="WP_SPT_1771_{fiscal_year}_{safe_name}.xlsx"'
+        },
+    )
+
+
+# ====== 4. REKAP SPT MASA ENDPOINTS ======
+
+@app.post('/api/spt-masa/parse')
+async def api_spt_masa_parse(
+    files: List[UploadFile] = File(...),
+    forced_format: str = Form('auto'),
+):
+    records = []
+    errors = []
+    for f in files:
+        raw = await f.read()
+        fname = f.filename or 'spt.pdf'
+        if not fname.lower().endswith('.pdf'):
+            errors.append(f'{fname}: Hanya file PDF yang didukung.')
+            continue
+        try:
+            rec = parse_spt_masa_pdf(raw, fname, forced_format=forced_format)
+            records.append(rec)
+        except Exception as exc:
+            errors.append(str(exc))
+
+    formats_seen = sorted({r['format'] for r in records})
+    return {
+        'records': records,
+        'errors': errors,
+        'mixed_formats': len(formats_seen) > 1,
+        'formats_seen': formats_seen,
+    }
+
+
+@app.post('/api/spt-masa/export-xlsx')
+async def api_spt_masa_export(payload: dict = Body(...)):
+    fmt = str(payload.get('format') or 'coretax')
+    nama_wp = str(payload.get('nama_wp') or 'WAJIB PAJAK')
+    tahun = int(payload.get('tahun') or 2025)
+    records = payload.get('records') or []
+
+    xlsx_bytes = build_spt_masa_workbook(
+        fmt=fmt,
+        nama_wp=nama_wp,
+        tahun=tahun,
+        active_records=records,
+    )
+    safe_name = ''.join(c if c.isalnum() or c in ('_', '-') else '_' for c in nama_wp)[:40] or 'SPT_Masa'
+    return Response(
+        content=xlsx_bytes,
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={
+            'Content-Disposition': f'attachment; filename="Rekap_SPT_Masa_{tahun}_{safe_name}.xlsx"'
         },
     )
 
