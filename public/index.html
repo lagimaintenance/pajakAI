@@ -273,7 +273,6 @@
             <input id="pipeYear" type="number" value="2025" min="2000" max="2100" />
           </div>
           <div style="display:flex;align-items:flex-end;gap:8px;">
-            <button id="loadSampleBtn" class="btn btn-secondary" type="button">Muat Contoh Data Lengkap</button>
             <button id="exportXlsxBtn" class="btn btn-success" type="button">Export 7-Sheet Excel (.xlsx)</button>
           </div>
         </div>
@@ -1456,34 +1455,6 @@
     }
     document.getElementById('exportXlsxBtn').onclick = exportPipelineXlsx;
     document.getElementById('exportXlsxBtn2').onclick = exportPipelineXlsx;
-
-    // ====== SAMPLE DATA LOADER ======
-    document.getElementById('loadSampleBtn').onclick = async () => {
-      const sampleGl = [
-        { tanggal: '2025-01-05', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Setoran Modal Awal', debet: 1000000000, kredit: 0 },
-        { tanggal: '2025-01-05', kode_akun: '31.01.01', nama_akun: 'Modal Saham', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Setoran Modal Awal', debet: 0, kredit: 1000000000 },
-        { tanggal: '2025-03-10', kode_akun: '12.01.01', nama_akun: 'Inventaris Kantor', fs: 'BS', sumber: 'GL', keterangan: 'Pembelian Laptop & Server', debet: 48000000, kredit: 0 },
-        { tanggal: '2025-03-10', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Laptop & Server', debet: 0, kredit: 48000000 },
-        { tanggal: '2025-06-15', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL frm AR', keterangan: 'Penerimaan Penjualan', debet: 3500000000, kredit: 0 },
-        { tanggal: '2025-06-15', kode_akun: '40.01.01', nama_akun: 'Penjualan', fs: 'PL', sumber: 'GL frm AR', keterangan: 'Penjualan Barang Dagang', debet: 0, kredit: 3500000000 },
-        { tanggal: '2025-07-20', kode_akun: '50.01.01', nama_akun: 'Beban Pokok Penjualan', fs: 'PL', sumber: 'GL', keterangan: 'Pembelian Persediaan Terjual', debet: 2200000000, kredit: 0 },
-        { tanggal: '2025-07-20', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Supplier', debet: 0, kredit: 2200000000 },
-        { tanggal: '2025-09-01', kode_akun: '60.01.01', nama_akun: 'Beban Gaji', fs: 'PL', sumber: 'GL', keterangan: 'Gaji Karyawan 2025', debet: 360000000, kredit: 0 },
-        { tanggal: '2025-09-01', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Gaji', debet: 0, kredit: 360000000 },
-        { tanggal: '2025-11-30', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Bunga Bank / Jasa Giro', debet: 12000000, kredit: 0 },
-        { tanggal: '2025-11-30', kode_akun: '80.01.01', nama_akun: 'Pendapatan Bunga Bank', fs: 'PL', sumber: 'Bank Mandiri', keterangan: 'Bunga Bank / Jasa Giro', debet: 0, kredit: 12000000, nde_c: -12000000, nde_a: -12000000, ket_fiskal: 'Final' },
-      ];
-      pipeState.faAssetsInput = [
-        { mapping: 'Aset Tetap', keterangan: 'Pembelian Laptop & Server', waktu_perolehan: '2025-03-10', harga_perolehan: 48000000, golongan: 'Golongan 1' }
-      ];
-      pipeState.tbOverrides = {};
-      await runStep1FromRows(sampleGl);
-      await runStep2(false);
-      await runStep3();
-      await runStep4();
-      await runStep5();
-      goToStep(1);
-    };
 
     // ====== REKAP SPT MASA ======
     const sptState = {
