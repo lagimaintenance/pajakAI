@@ -302,12 +302,77 @@ export function inferPenggolongan(kode, nama, allowedFs = null) {
   return '';
 }
 
+const JOURNAL_TYPE_RE = /^(manual\s*jurnal|jurnal\s*(umum|penyesuaian|pembalik|khusus|kas|bank)|general\s*journal|journal\s*entry|faktur\s*(penjualan|pembelian)|sales\s*invoice|purchase\s*invoice|bill|payment|receipt|pembayaran|penerimaan|transfer|bank\s*transfer|pindah\s*buku|opening\s*balance|saldo\s*(awal|akhir)|total|subtotal|jumlah|grand\s*total|jv|gj|ap|ar)$/i;
+
+function isJournalTypeOrNonAccount(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return true;
+  if (JOURNAL_TYPE_RE.test(s)) return true;
+  if (/^(total|subtotal|jumlah|saldo\s*(awal|akhir)|opening\s*balance|ending\s*balance)\b/i.test(s)) return true;
+  return false;
+}
+
+function isRepeatedTableHeaderRow(row) {
+  const cells = (row || []).map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
+  if (cells.length < 3) return false;
+  const joined = cells.join(' ');
+  return (joined.includes('tanggal') || joined.includes('tgl') || joined.includes('date')) &&
+    (joined.includes('debet') || joined.includes('debit')) &&
+    (joined.includes('kredit') || joined.includes('credit'));
+}
+
+function parseGroupedAccountHeader(row, dateColIdx = -1) {
+  if (!row || !row.length) return null;
+  if (dateColIdx >= 0 && parseExcelDate(row[dateColIdx])) return null;
+  if (isRepeatedTableHeaderRow(row)) return null;
+
+  const nonEmpty = [];
+  for (let c = 0; c < row.length; c++) {
+    const v = row[c];
+    if (v === null || v === undefined || String(v).trim() === '') continue;
+    nonEmpty.push({ c, v, s: String(v).trim() });
+  }
+  if (!nonEmpty.length || nonEmpty.length > 5) return null;
+
+  // Jangan anggap baris transaksi (yang punya tanggal atau angka nominal besar di kolom kanan) sebagai header akun
+  if (nonEmpty.some((x) => parseExcelDate(x.v))) return null;
+  const joinedAll = nonEmpty.map((x) => x.s).join(' ');
+  if (/^(total|subtotal|jumlah|saldo\s*(awal|akhir)|opening|ending|grand\s*total|keterangan|tanggal|date)\b/i.test(joinedAll)) return null;
+  if (nonEmpty.some((x) => typeof x.v === 'number' && Math.abs(x.v) >= 100 && !/^\d{3,10}$/.test(String(x.v)))) return null;
+
+  // Pola 1: 1 sel berisi "1101 - Kas Operasional", "11.01.01 : Bank Mandiri", "(1101) Kas", "Akun: 1101 - Kas", "1101 Kas"
+  for (const item of nonEmpty) {
+    const m = item.s.match(/^(?:(?:akun|account|kode\s*akun|nama\s*akun|acc(?:ount)?\s*(?:no|code)?)\s*[:\-]?\s*)?\(?([0-9][0-9.\-/]{1,18})\)?\s*[:\-–—|.\s]+\s*([A-Za-z][A-Za-z0-9\s&.,()/_\-]{1,80})$/);
+    if (m) {
+      const kode = m[1].trim();
+      const nama = m[2].trim();
+      if (!isJournalTypeOrNonAccount(nama) && !/^\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/.test(item.s)) {
+        return { kode_akun: kode, nama_akun: nama };
+      }
+    }
+  }
+
+  // Pola 2: 2 sel bersebelahan, mis. ["1101", "Kas Operasional"] atau ["Akun:", "1101", "Kas Operasional"]
+  for (let i = 0; i < nonEmpty.length - 1; i++) {
+    const cur = nonEmpty[i];
+    const nxt = nonEmpty[i + 1];
+    if (/^[0-9][0-9.\-/]{1,18}$/.test(cur.s) && !parseExcelDate(cur.v) &&
+        typeof nxt.v === 'string' && /[A-Za-z]{2,}/.test(nxt.s) && !isJournalTypeOrNonAccount(nxt.s)) {
+      return { kode_akun: cur.s, nama_akun: nxt.s };
+    }
+  }
+
+  return null;
+}
+
 function inferColumnsFromContent(rows) {
-  const sampleRows = rows.slice(0, Math.min(40, rows.length));
-  if (!sampleRows.length) return { hdrIdx: -1, colMap: {} };
+  const sampleRows = rows.slice(0, Math.min(60, rows.length));
+  if (!sampleRows.length) return { hdrIdx: -1, colMap: {}, isGrouped: false };
+  const isGrouped = sampleRows.some((r) => parseGroupedAccountHeader(r) !== null);
   const maxCols = Math.max(...sampleRows.map((r) => (r || []).length), 0);
   const stats = Array.from({ length: maxCols }, (_, c) => ({
-    c, dates: 0, codes: 0, nums: 0, nonNegNums: 0, texts: 0, avgLen: 0, totalLen: 0,
+    c, dates: 0, codes: 0, nums: 0, texts: 0, journalTypes: 0, acctHints: 0,
+    totalLen: 0, avgLen: 0, unique: new Set(),
   }));
   let firstDataRow = -1;
   sampleRows.forEach((row, rIdx) => {
@@ -319,11 +384,20 @@ function inferColumnsFromContent(rows) {
       if (parseExcelDate(v)) { st.dates++; rowDates++; }
       else if (typeof v === 'number' || (/^[\d.,()\-\sRpIDR]+$/i.test(String(v).trim()) && /\d/.test(String(v)))) {
         const num = toFloat(v);
-        if (Number.isFinite(num)) { st.nums++; rowNums++; if (num >= 0) st.nonNegNums++; }
+        if (Number.isFinite(num)) { st.nums++; rowNums++; }
       } else {
         const s = String(v).trim();
-        if (/^[\d.\-/]{3,16}$/.test(s) && /\d/.test(s)) st.codes++;
-        else if (s.length > 1) { st.texts++; st.totalLen += s.length; }
+        if (/^[0-9][0-9.\-/]{2,16}$/.test(s)) {
+          st.codes++;
+        } else if (s.length > 1) {
+          st.texts++;
+          st.totalLen += s.length;
+          st.unique.add(s.toLowerCase());
+          if (isJournalTypeOrNonAccount(s)) st.journalTypes++;
+          if (/\b(kas|cash|bank|piutang|receivable|utang|hutang|payable|persediaan|inventory|modal|equity|penjualan|sales|revenue|beban|biaya|expense|pendapatan|aset|aktiva|akumulasi|penyusutan|pajak|tax)\b/i.test(s)) {
+            st.acctHints++;
+          }
+        }
       }
     }
     if (firstDataRow < 0 && rowDates > 0 && rowNums > 0) firstDataRow = rIdx;
@@ -331,48 +405,56 @@ function inferColumnsFromContent(rows) {
   stats.forEach((s) => { s.avgLen = s.texts ? s.totalLen / s.texts : 0; });
 
   const dateCol = [...stats].sort((a, b) => b.dates - a.dates)[0];
-  if (!dateCol || dateCol.dates < 2) return { hdrIdx: -1, colMap: {} };
+  if (!dateCol || dateCol.dates < 2) return { hdrIdx: -1, colMap: {}, isGrouped };
 
   const numCols = stats.filter((s) => s.c !== dateCol.c && s.nums >= 2).sort((a, b) => b.nums - a.nums);
-  if (!numCols.length) return { hdrIdx: -1, colMap: {} };
+  if (!numCols.length) return { hdrIdx: -1, colMap: {}, isGrouped };
 
-  const codeCol = stats.filter((s) => s.c !== dateCol.c && !numCols.includes(s) && s.codes >= 2).sort((a, b) => b.codes - a.codes)[0];
-  const textCols = stats.filter((s) => s.c !== dateCol.c && s !== codeCol && !numCols.includes(s) && s.texts >= 2).sort((a, b) => b.avgLen - a.avgLen);
+  const codeCol = stats
+    .filter((s) => s.c !== dateCol.c && !numCols.includes(s) && s.codes >= 2 && s.journalTypes === 0)
+    .sort((a, b) => b.codes - a.codes)[0];
+
+  const validTextCols = stats.filter(
+    (s) => s.c !== dateCol.c && s !== codeCol && !numCols.includes(s) && s.texts >= 2 && (s.journalTypes / s.texts) < 0.35
+  );
+
+  // Nama akun: punya kata kunci akun atau repetitif (unique <= 70% dari texts), bukan kolom keterangan panjang
+  const acctNameCol = [...validTextCols]
+    .filter((s) => s.acctHints > 0 || (s.texts >= 4 && s.unique.size / s.texts <= 0.7 && s.avgLen <= 40))
+    .sort((a, b) => (b.acctHints * 10 - b.avgLen) - (a.acctHints * 10 - a.avgLen))[0];
+
+  const ketCol = [...validTextCols]
+    .filter((s) => s !== acctNameCol)
+    .sort((a, b) => b.avgLen - a.avgLen)[0] || validTextCols.sort((a, b) => b.avgLen - a.avgLen)[0];
 
   const colMap = { tanggal: dateCol.c };
   if (codeCol) colMap.kode_akun = codeCol.c;
+  if (acctNameCol) colMap.nama_akun = acctNameCol.c;
+  if (ketCol) colMap.keterangan = ketCol.c;
   if (numCols.length >= 2) {
-    // Biasanya urutan kolom: Debet lalu Kredit
     const two = numCols.slice(0, 2).sort((a, b) => a.c - b.c);
     colMap.debet = two[0].c;
     colMap.kredit = two[1].c;
   } else {
     colMap.amount = numCols[0].c;
   }
-  if (textCols.length >= 1) colMap.keterangan = textCols[0].c;
-  if (textCols.length >= 2) colMap.nama_akun = textCols[1].c;
-
-  if (colMap.kode_akun === undefined && colMap.nama_akun !== undefined) {
-    colMap.kode_akun = colMap.nama_akun;
-  }
-  if (colMap.kode_akun === undefined && colMap.keterangan !== undefined) {
-    colMap.kode_akun = colMap.keterangan;
-  }
 
   const hdrIdx = firstDataRow > 0 ? firstDataRow - 1 : -1;
-  return (colMap.tanggal !== undefined && (colMap.debet !== undefined || colMap.amount !== undefined))
-    ? { hdrIdx, colMap, inferred: true }
-    : { hdrIdx: -1, colMap: {} };
+  const hasAcctOrGroup = colMap.kode_akun !== undefined || colMap.nama_akun !== undefined || isGrouped;
+  return (colMap.tanggal !== undefined && (colMap.debet !== undefined || colMap.amount !== undefined) && hasAcctOrGroup)
+    ? { hdrIdx, colMap, inferred: true, isGrouped }
+    : { hdrIdx: -1, colMap: {}, isGrouped };
 }
 
 function findHeaderRow(rows) {
+  const isGrouped = rows.slice(0, 60).some((r) => parseGroupedAccountHeader(r) !== null);
   const exactAliases = {
     tanggal: ['tanggal', 'tgl', 'date', 'posting date', 'trans date', 'transaction date', 'tgl transaksi'],
-    kode_akun: ['kode akun', 'kode', 'account code', 'no akun', 'no. akun', 'acct code', 'account no', 'account number', 'kode perkiraan', 'no perkiraan', 'coa', 'gl code', 'akun'],
-    nama_akun: ['nama akun', 'account name', 'nama perkiraan', 'perkiraan', 'account description'],
-    fs: ['fs', 'fs (bs/pl)', 'type', 'jenis'],
-    ref: ['ref', 'no. bukti', 'no bukti', 'referensi', 'voucher', 'doc no', 'reference'],
-    sumber: ['sumber', 'source', 'sheet', 'journal'],
+    kode_akun: ['kode akun', 'kode', 'account code', 'no akun', 'no. akun', 'acct code', 'account no', 'account number', 'kode perkiraan', 'no perkiraan', 'coa', 'gl code'],
+    nama_akun: ['nama akun', 'account name', 'nama perkiraan', 'account description'],
+    fs: ['fs', 'fs (bs/pl)'],
+    ref: ['ref', 'no. bukti', 'no bukti', 'referensi', 'voucher', 'doc no', 'reference', 'no. transaksi', 'no transaksi'],
+    sumber: ['sumber', 'source', 'sheet', 'journal', 'tipe', 'tipe transaksi', 'jenis transaksi', 'journal type', 'type'],
     keterangan: ['keterangan', 'uraian', 'description', 'desc', 'memo', 'detail', 'particulars', 'narration', 'transaksi'],
     debet: ['debet', 'debit', 'dr', 'mutasi debet', 'mutasi debit', 'pemasukan'],
     kredit: ['kredit', 'credit', 'cr', 'mutasi kredit', 'pengeluaran'],
@@ -387,7 +469,7 @@ function findHeaderRow(rows) {
     kredit: ['kredit', 'credit'],
   };
 
-  for (let idx = 0; idx < Math.min(20, rows.length); idx++) {
+  for (let idx = 0; idx < Math.min(25, rows.length); idx++) {
     const row = rows[idx] || [];
     const colMap = {};
     row.forEach((cell, cIdx) => {
@@ -397,7 +479,6 @@ function findHeaderRow(rows) {
         if (names.includes(txt) && colMap[field] === undefined) colMap[field] = cIdx;
       }
     });
-    // Partial match pass untuk header gabungan seperti "Debet (Rp)" atau "Tgl. Posting"
     row.forEach((cell, cIdx) => {
       if (cell === null || cell === undefined) return;
       const txt = String(cell).trim().toLowerCase().replace(/\s+/g, ' ');
@@ -409,9 +490,8 @@ function findHeaderRow(rows) {
     const hasDate = colMap.tanggal !== undefined;
     const hasDrCr = (colMap.debet !== undefined && colMap.kredit !== undefined) || colMap.amount !== undefined;
     const hasAcct = colMap.kode_akun !== undefined || colMap.nama_akun !== undefined;
-    if (hasDate && hasDrCr && hasAcct) {
-      if (colMap.kode_akun === undefined) colMap.kode_akun = colMap.nama_akun;
-      return { hdrIdx: idx, colMap, inferred: false };
+    if (hasDate && hasDrCr && (hasAcct || isGrouped)) {
+      return { hdrIdx: idx, colMap, inferred: false, isGrouped };
     }
   }
   return inferColumnsFromContent(rows);
@@ -438,7 +518,7 @@ function extractCoaFromWorkbook(wb) {
       const row = rows[r] || [];
       const kode = String(row[kodeCol] ?? '').trim();
       const nama = String(row[namaCol] ?? '').trim();
-      if (kode && nama && /^\d/.test(kode) && !seen.has(kode)) {
+      if (kode && nama && /^\d/.test(kode) && !isJournalTypeOrNonAccount(nama) && !seen.has(kode)) {
         seen.add(kode);
         coa.push({ kode_akun: kode, nama_akun: nama });
       }
@@ -470,22 +550,22 @@ function suggestCounterAccount(sheetName, coa) {
 
 export async function inspectExcelSheetsClient(arrayBuffer) {
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
-  // Pass 1: read only top 30 rows of each sheet to find candidates & CoA tabs fast
-  const previewWb = readXlsxFast(bytes, { sheetRows: 30 });
+  // Pass 1: read top 60 rows per sheet so grouped GL blocks are reliably detected
+  const previewWb = readXlsxFast(bytes, { sheetRows: 60 });
   await yieldUi();
 
   const headerInfo = {};
   const targetSheets = [];
   for (const name of previewWb.SheetNames) {
-    const sample = sheetToRows(previewWb.Sheets[name], 30);
-    const { hdrIdx, colMap, inferred } = findHeaderRow(sample);
+    const sample = sheetToRows(previewWb.Sheets[name], 60);
+    const { hdrIdx, colMap, inferred, isGrouped } = findHeaderRow(sample);
     const rawHeaders = (hdrIdx >= 0 && sample[hdrIdx]) ? sample[hdrIdx] : (sample[0] || []);
     const colOptions = Array.from({ length: Math.max(rawHeaders.length, 12) }, (_, idx) => ({
       idx,
       label: `Kolom ${String.fromCharCode(65 + (idx % 26))}${rawHeaders[idx] ? ` (${String(rawHeaders[idx]).trim().slice(0, 22)})` : ''}`,
     }));
     const isCandidate = colMap.tanggal !== undefined && (colMap.debet !== undefined || colMap.amount !== undefined);
-    headerInfo[name] = { hdrIdx, colMap, inferred, isCandidate, colOptions };
+    headerInfo[name] = { hdrIdx, colMap, inferred, isGrouped, isCandidate, colOptions };
     if (isCandidate || /wp|coa|akun|tb|datacenter|account/i.test(name)) {
       targetSheets.push(name);
     }
@@ -502,19 +582,30 @@ export async function inspectExcelSheetsClient(arrayBuffer) {
     const info = headerInfo[name];
     let hasSaldoAwal = false;
     let srcDebet = 0; let srcKredit = 0; let rowEstimate = 0;
-    let maxRow = 0;
+    let maxRow = 0; let foundGrouped = Boolean(info.isGrouped);
 
     if (info.isCandidate && fullWb.Sheets[name]) {
       const rows = sheetToRows(fullWb.Sheets[name]);
       maxRow = rows.length;
       const { hdrIdx, colMap } = info;
-      for (let r = hdrIdx + 1; r < rows.length; r++) {
+      let currentAcct = null;
+      for (let r = Math.max(0, hdrIdx + 1); r < rows.length; r++) {
         const row = rows[r] || [];
+        if (isRepeatedTableHeaderRow(row)) continue;
+        const grp = parseGroupedAccountHeader(row, colMap.tanggal);
+        if (grp) { currentAcct = grp; foundGrouped = true; continue; }
+
         const ket = colMap.keterangan !== undefined ? String(row[colMap.keterangan] ?? '').trim() : '';
-        if (ket.toLowerCase().includes('saldo awal') || ket.toLowerCase().includes('opening balance')) { hasSaldoAwal = true; continue; }
+        if (/^(saldo awal|opening balance|saldo akhir|ending balance|total|subtotal|jumlah)\b/i.test(ket)) {
+          if (/saldo awal|opening balance/i.test(ket)) hasSaldoAwal = true;
+          continue;
+        }
         const dt = parseExcelDate(row[colMap.tanggal]);
-        const kode = colMap.kode_akun !== undefined ? String(row[colMap.kode_akun] ?? '').trim() : '';
-        const nama = colMap.nama_akun !== undefined ? String(row[colMap.nama_akun] ?? '').trim() : '';
+        const rowKode = colMap.kode_akun !== undefined ? String(row[colMap.kode_akun] ?? '').trim() : '';
+        const rawNama = colMap.nama_akun !== undefined ? String(row[colMap.nama_akun] ?? '').trim() : '';
+        const rowNama = isJournalTypeOrNonAccount(rawNama) ? '' : rawNama;
+        const kode = rowKode || currentAcct?.kode_akun || '';
+        const nama = rowNama || currentAcct?.nama_akun || '';
         if (dt && (kode || nama)) {
           rowEstimate++;
           if (colMap.amount !== undefined && colMap.debet === undefined) {
@@ -529,9 +620,9 @@ export async function inspectExcelSheetsClient(arrayBuffer) {
       await yieldUi();
     }
     const up = name.trim().toUpperCase();
-    const isMemo = /MEMO|JU|JURNAL|AJE|GL|GENERAL/.test(up);
-    const isBalNoAwal = !hasSaldoAwal && rowEstimate > 0 && Math.abs(srcDebet - srcKredit) < 0.01;
-    const mode = (isMemo || isBalNoAwal) ? 'double_entry' : 'auto_mirror';
+    const isMemo = /MEMO|JU|JURNAL|AJE|GL|GENERAL|BUKU BESAR/.test(up);
+    const isBalanced = rowEstimate > 0 && Math.abs(srcDebet - srcKredit) < 0.01;
+    const mode = (isMemo || isBalanced || foundGrouped) ? 'double_entry' : 'auto_mirror';
     const [counterKode, counterNama] = (info.isCandidate && mode === 'auto_mirror') ? suggestCounterAccount(name, coaAccounts) : ['', ''];
 
     sheets.push({
@@ -539,6 +630,7 @@ export async function inspectExcelSheetsClient(arrayBuffer) {
       max_row: maxRow,
       is_candidate: info.isCandidate,
       suggested: info.isCandidate,
+      is_grouped: foundGrouped,
       mode,
       counter_kode: counterKode,
       counter_nama: counterNama,
@@ -564,23 +656,34 @@ export async function parseGlWorkbookClient(arrayBuffer, configs) {
     const ws = wb.Sheets[cfg.name];
     if (!ws) continue;
     const rows = sheetToRows(ws);
-    const detected = findHeaderRow(rows.slice(0, 30));
+    const detected = findHeaderRow(rows.slice(0, 60));
     const hdrIdx = (cfg.hdr_idx !== undefined && cfg.hdr_idx !== null) ? Number(cfg.hdr_idx) : detected.hdrIdx;
     const colMap = (cfg.col_map && cfg.col_map.tanggal !== undefined) ? cfg.col_map : detected.colMap;
     if (colMap.tanggal === undefined) continue;
 
     let srcCount = 0; let mirCount = 0; let sDebet = 0; let sKredit = 0;
-    for (let r = hdrIdx + 1; r < rows.length; r++) {
+    let currentAcct = null;
+    for (let r = Math.max(0, hdrIdx + 1); r < rows.length; r++) {
       const row = rows[r] || [];
+      if (isRepeatedTableHeaderRow(row)) continue;
+      const grp = parseGroupedAccountHeader(row, colMap.tanggal);
+      if (grp) { currentAcct = grp; continue; }
+
       const ket = colMap.keterangan !== undefined ? String(row[colMap.keterangan] ?? '').trim() : '';
-      if (ket.toLowerCase().includes('saldo awal') || ket.toLowerCase().includes('opening balance')) continue;
+      if (/^(saldo awal|opening balance|saldo akhir|ending balance|total|subtotal|jumlah)\b/i.test(ket)) continue;
+
       const dt = parseExcelDate(row[colMap.tanggal]);
       let kode = colMap.kode_akun !== undefined ? String(row[colMap.kode_akun] ?? '').trim() : '';
-      const nama = colMap.nama_akun !== undefined ? String(row[colMap.nama_akun] ?? '').trim() : '';
-      if (!kode && nama) kode = nama.slice(0, 20);
+      let nama = colMap.nama_akun !== undefined ? String(row[colMap.nama_akun] ?? '').trim() : '';
+      if (isJournalTypeOrNonAccount(nama)) nama = '';
+      if (isJournalTypeOrNonAccount(kode)) kode = '';
+      if (!kode && currentAcct) kode = currentAcct.kode_akun;
+      if (!nama && currentAcct) nama = currentAcct.nama_akun;
+      if (!kode && nama) kode = nama.slice(0, 24);
       if (!dt || !kode) continue;
 
       const ref = colMap.ref !== undefined ? String(row[colMap.ref] ?? '').trim() : '';
+      const sumberVal = (colMap.sumber !== undefined && row[colMap.sumber]) ? String(row[colMap.sumber]).trim() : cfg.name;
       let debet = 0; let kredit = 0;
       if (colMap.amount !== undefined && colMap.debet === undefined) {
         const amt = toFloat(row[colMap.amount]);
@@ -592,7 +695,7 @@ export async function parseGlWorkbookClient(arrayBuffer, configs) {
 
       extracted.push({
         tanggal: dt, kode_akun: kode, nama_akun: nama, fs: inferFsType(kode, nama),
-        ref, sumber: cfg.name, keterangan: ket, debet, kredit, nde_c: 0, nde_a: 0, ket_fiskal: '',
+        ref, sumber: sumberVal || cfg.name, keterangan: ket, debet, kredit, nde_c: 0, nde_a: 0, ket_fiskal: '',
       });
       srcCount++; sDebet += debet; sKredit += kredit;
 
@@ -601,7 +704,7 @@ export async function parseGlWorkbookClient(arrayBuffer, configs) {
         const cNama = String(cfg.counter_nama || cfg.name).trim();
         extracted.push({
           tanggal: dt, kode_akun: cKode, nama_akun: cNama, fs: inferFsType(cKode, cNama),
-          ref, sumber: cfg.name, keterangan: ket, debet: kredit, kredit: debet, nde_c: 0, nde_a: 0, ket_fiskal: '',
+          ref, sumber: sumberVal || cfg.name, keterangan: ket, debet: kredit, kredit: debet, nde_c: 0, nde_a: 0, ket_fiskal: '',
         });
         mirCount++; sDebet += kredit; sKredit += debet;
       }
