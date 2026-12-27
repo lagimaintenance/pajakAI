@@ -14,12 +14,27 @@ from typing import List
 import xml.etree.ElementTree as ET
 import zipfile
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from openpyxl import load_workbook
 
 from multi_bank_parser import ParsingError, expand_uploads, parse_bank_pdf
+from pipeline_engine import (
+    FISCAL_GROUPS,
+    PENGGOLONGAN_OPTIONS,
+    compute_financial_statements,
+    compute_fixed_assets,
+    compute_trial_balance,
+    compute_working_paper,
+    consolidate_gl_rows,
+    detect_gl_assets,
+    inspect_excel_sheets,
+    parse_fa_workbook,
+    parse_gl_workbook,
+    parse_tb_workbook,
+)
+from pipeline_excel import build_pipeline_workbook
 
 GagalBaca = ParsingError
 
@@ -285,6 +300,26 @@ async def convert_pdfs(
     total_debet = float(sum((s['debet'] for s in statements), Decimal(0)))
     total_kredit = float(sum((s['kredit'] for s in statements), Decimal(0)))
 
+    gl_rows = []
+    bank_code_str = code.strip() or '111'
+    for s in statements:
+        src_label = f'{s["bank"]} - {s["rekening"]}'
+        for t in s['transactions']:
+            gl_rows.append({
+                'tanggal': str(t['tanggal']),
+                'kode_akun': bank_code_str,
+                'nama_akun': f'Bank ({s["bank"]})',
+                'fs': 'BS',
+                'ref': '',
+                'sumber': src_label,
+                'keterangan': t['uraian'],
+                'debet': float(t['debet']),
+                'kredit': float(t['kredit']),
+                'nde_c': 0.0,
+                'nde_a': 0.0,
+                'ket_fiskal': '',
+            })
+
     return {
         'summary': {
             'total_transactions': total_transactions,
@@ -297,9 +332,163 @@ async def convert_pdfs(
         'issues': issues,
         'recap': recap,
         'preview': preview,
+        'gl_rows': gl_rows,
         'excel_base64': base64.b64encode(output_bytes).decode('ascii'),
         'filename': 'GL_Rekening_Koran.xlsx',
     }
+
+
+# ====== 3. 5-STEP SPT 1771 PIPELINE ENDPOINTS ======
+
+@app.get('/api/pipeline/metadata')
+async def pipeline_metadata():
+    return {
+        'fiscal_groups': FISCAL_GROUPS,
+        'penggolongan_options': PENGGOLONGAN_OPTIONS,
+    }
+
+
+@app.post('/api/pipeline/inspect-sheets')
+async def api_inspect_sheets(file: UploadFile = File(...)):
+    raw = await file.read()
+    try:
+        sheets = inspect_excel_sheets(raw)
+        return {'filename': file.filename, 'sheets': sheets}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f'Gagal membaca file Excel: {exc}')
+
+
+@app.post('/api/pipeline/upload-gl')
+async def api_upload_gl(
+    files: List[UploadFile] = File(...),
+    selected_sheets: str = Form(''),
+):
+    import json
+
+    sheet_filter = None
+    if selected_sheets.strip():
+        try:
+            parsed = json.loads(selected_sheets)
+            if isinstance(parsed, list) and parsed:
+                sheet_filter = [str(s) for s in parsed]
+        except ValueError:
+            pass
+
+    all_rows = []
+    for f in files:
+        raw = await f.read()
+        fname = f.filename or 'GL.xlsx'
+        try:
+            rows = parse_gl_workbook(raw, fname, sheet_filter)
+            all_rows.extend(rows)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f'Gagal membaca {fname}: {exc}')
+
+    return consolidate_gl_rows(all_rows)
+
+
+@app.post('/api/pipeline/step1-gl')
+async def api_step1_gl(payload: dict = Body(...)):
+    rows = payload.get('rows') or []
+    return consolidate_gl_rows(rows)
+
+
+@app.post('/api/pipeline/parse-fa-file')
+async def api_parse_fa_file(file: UploadFile = File(...)):
+    raw = await file.read()
+    try:
+        assets = parse_fa_workbook(raw)
+        return {'assets': assets}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f'Gagal membaca daftar aset: {exc}')
+
+
+@app.post('/api/pipeline/step2-fa')
+async def api_step2_fa(payload: dict = Body(...)):
+    assets = payload.get('assets') or []
+    gl_rows = payload.get('gl_rows') or []
+    fiscal_year = int(payload.get('fiscal_year') or 2025)
+    if payload.get('detect_from_gl'):
+        detected = detect_gl_assets(gl_rows)
+        existing_keys = {(a.get('keterangan'), a.get('waktu_perolehan'), float(a.get('harga_perolehan') or 0)) for a in assets}
+        for d in detected:
+            k = (d['keterangan'], d['waktu_perolehan'], float(d['harga_perolehan']))
+            if k not in existing_keys:
+                assets.append(d)
+
+    return compute_fixed_assets(
+        assets=assets,
+        gl_rows=gl_rows,
+        fiscal_year=fiscal_year,
+        depr_expense_code=str(payload.get('depr_expense_code') or '611'),
+        depr_expense_name=str(payload.get('depr_expense_name') or 'Beban Penyusutan Aset Tetap'),
+        accum_depr_code=str(payload.get('accum_depr_code') or '181'),
+        accum_depr_name=str(payload.get('accum_depr_name') or 'Akumulasi Penyusutan Aset Tetap'),
+    )
+
+
+@app.post('/api/pipeline/parse-tb-file')
+async def api_parse_tb_file(file: UploadFile = File(...)):
+    raw = await file.read()
+    try:
+        overrides = parse_tb_workbook(raw)
+        return {'overrides': overrides}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f'Gagal membaca Trial Balance: {exc}')
+
+
+@app.post('/api/pipeline/step3-tb')
+async def api_step3_tb(payload: dict = Body(...)):
+    gl_rows = payload.get('gl_rows') or []
+    overrides = payload.get('account_overrides') or {}
+    return compute_trial_balance(gl_rows, overrides)
+
+
+@app.post('/api/pipeline/step4-wp')
+async def api_step4_wp(payload: dict = Body(...)):
+    tb_rows = payload.get('tb_rows') or []
+    gl_rows = payload.get('gl_rows') or []
+    prior_values = payload.get('prior_year_values') or {}
+    pph_22 = float(payload.get('pph_22') or 0)
+    pph_25 = float(payload.get('pph_25') or 0)
+    return compute_working_paper(tb_rows, gl_rows, prior_values, pph_22, pph_25)
+
+
+@app.post('/api/pipeline/step5-fs')
+async def api_step5_fs(payload: dict = Body(...)):
+    wp_result = payload.get('wp_result') or {}
+    return compute_financial_statements(wp_result)
+
+
+@app.post('/api/pipeline/export-xlsx')
+async def api_export_xlsx(payload: dict = Body(...)):
+    company_name = str(payload.get('company_name') or 'BUKU BANK')
+    fiscal_year = int(payload.get('fiscal_year') or 2025)
+    gl_rows = payload.get('gl_rows') or []
+    fa_assets = payload.get('fa_assets') or []
+    tb_rows = payload.get('tb_rows') or []
+    wp_result = payload.get('wp_result') or {}
+    pph_22 = float(payload.get('pph_22') or 0)
+    pph_25 = float(payload.get('pph_25') or 0)
+
+    xlsx_bytes = build_pipeline_workbook(
+        company_name=company_name,
+        fiscal_year=fiscal_year,
+        gl_rows=gl_rows,
+        fa_assets=fa_assets,
+        tb_rows=tb_rows,
+        wp_result=wp_result,
+        pph_22=pph_22,
+        pph_25=pph_25,
+    )
+    safe_name = ''.join(c if c.isalnum() or c in ('_', '-') else '_' for c in company_name)[:40] or 'SPT_1771'
+    return Response(
+        content=xlsx_bytes,
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={
+            'Content-Disposition': f'attachment; filename="WP_SPT_1771_{fiscal_year}_{safe_name}.xlsx"'
+        },
+    )
 
 
 if __name__ == '__main__':
