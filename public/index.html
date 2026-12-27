@@ -264,7 +264,7 @@
     <div id="pipeSection" class="hidden">
       <!-- Top Config Bar -->
       <div class="card" style="padding:14px 18px;">
-        <div class="grid-3">
+        <div class="grid-4">
           <div>
             <label for="pipeCompany">Nama Perusahaan</label>
             <input id="pipeCompany" type="text" value="" placeholder="Masukkan nama perusahaan..." />
@@ -272,6 +272,14 @@
           <div>
             <label for="pipeYear">Tahun Pajak</label>
             <input id="pipeYear" type="number" value="2025" min="2000" max="2100" />
+          </div>
+          <div>
+            <label for="pipeLang">Bahasa Laporan (WP/BS/PL)</label>
+            <select id="pipeLang">
+              <option value="auto">Auto-Detect (ID / EN)</option>
+              <option value="id">Indonesia (ID)</option>
+              <option value="en">English (EN)</option>
+            </select>
           </div>
           <div style="display:flex;align-items:flex-end;gap:8px;">
             <button id="exportXlsxBtn" class="btn btn-success" type="button">Export 7-Sheet Excel (.xlsx)</button>
@@ -351,6 +359,7 @@
                     <th>Mode Buku</th>
                     <th>Counter Kode Akun</th>
                     <th>Counter Nama Akun</th>
+                    <th>Kolom</th>
                   </tr>
                 </thead>
                 <tbody id="sheetConfigBody"></tbody>
@@ -479,8 +488,10 @@
           <div class="actions" style="justify-content:space-between;">
             <div class="actions">
               <input id="tbExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
-              <button id="pickTbExcelBtn" class="btn btn-secondary" type="button">Import Saldo Awal / Mapping TB (.xlsx)</button>
+              <button id="pickTbExcelBtn" class="btn btn-secondary" type="button">Import TB dari Excel (.xlsx)</button>
+              <button id="saveTbMapBtn" class="btn btn-secondary" type="button">Simpan Mapping</button>
               <button id="recalcTbBtn" class="btn btn-primary" type="button">Hitung Ulang TB</button>
+              <span id="tbSaveStatus" class="hint"></span>
             </div>
             <div class="actions">
               <label style="margin:0;">Filter FS:</label>
@@ -489,6 +500,31 @@
                 <option value="BS">BS (Neraca)</option>
                 <option value="PL">PL (Laba Rugi)</option>
               </select>
+            </div>
+          </div>
+          <datalist id="penggolonganDatalist"></datalist>
+          <div id="tbPickerBox" class="hidden" style="margin-top:12px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <strong style="font-size:0.86rem;">Konfigurasi Sheet & Kolom Trial Balance (<span id="tbFileLabel"></span>)</strong>
+              <button id="applyTbImportBtn" class="btn btn-primary btn-sm" type="button">Terapkan ke TB</button>
+            </div>
+            <div class="grid-4" style="gap:10px;margin-bottom:10px;">
+              <div><label>Pilih Sheet TB</label><select id="tbSheetSelect"></select></div>
+              <div>
+                <label>Mode Import Saldo</label>
+                <select id="tbImportModeSelect">
+                  <option value="current_awal">TB Tahun Ini (ambil Saldo Awal)</option>
+                  <option value="prior_akhir">TB Tahun Lalu (ambil Saldo Akhir → Saldo Awal)</option>
+                </select>
+              </div>
+              <div><label>Kolom Kode Akun</label><select id="tbColKode"></select></div>
+              <div><label>Kolom Nama Akun</label><select id="tbColNama"></select></div>
+            </div>
+            <div class="grid-4" style="gap:10px;">
+              <div><label>Kolom Saldo (Awal/Akhir)</label><select id="tbColSaldo"></select></div>
+              <div><label>Kolom FS (Opsional)</label><select id="tbColFs"></select></div>
+              <div><label>Kolom AJE (Opsional)</label><select id="tbColAje"></select></div>
+              <div><label>Kolom Penggolongan (Opsional)</label><select id="tbColMap"></select></div>
             </div>
           </div>
         </div>
@@ -529,8 +565,9 @@
       <div id="step4Panel" class="step-panel hidden">
         <div class="card">
           <h2>Step 4: Working Paper (WP) & Perhitungan PPh Badan SPT 1771</h2>
-          <div class="grid-3">
+          <div class="grid-4">
             <div><label>Kredit Pajak PPh Pasal 22</label><input id="wpPph22" type="number" value="0" /></div>
+            <div><label>Kredit Pajak PPh Pasal 23</label><input id="wpPph23" type="number" value="0" /></div>
             <div><label>Kredit Pajak PPh Pasal 25</label><input id="wpPph25" type="number" value="0" /></div>
             <div style="display:flex;align-items:flex-end;">
               <button id="recalcWpBtn" class="btn btn-primary" type="button">Hitung Ulang WP & PPh 1771</button>
@@ -588,17 +625,17 @@
 
         <!-- Balance Sheet Two-Column -->
         <div class="card">
-          <h3>Neraca / Laporan Posisi Keuangan (BS)</h3>
+          <h3 id="s5BsTitle">Neraca / Laporan Posisi Keuangan (BS)</h3>
           <div class="grid-2">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>AKTIVA</th><th class="num">Jumlah (Rp)</th></tr></thead>
+                <thead id="s5BsLeftHead"><tr><th>AKTIVA</th><th class="num">Jumlah (Rp)</th></tr></thead>
                 <tbody id="s5BsLeft"></tbody>
               </table>
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>KEWAJIBAN DAN EKUITAS</th><th class="num">Jumlah (Rp)</th></tr></thead>
+                <thead id="s5BsRightHead"><tr><th>KEWAJIBAN DAN EKUITAS</th><th class="num">Jumlah (Rp)</th></tr></thead>
                 <tbody id="s5BsRight"></tbody>
               </table>
             </div>
@@ -607,10 +644,10 @@
 
         <!-- Profit & Loss -->
         <div class="card">
-          <h3>Laporan Laba Rugi Komersial & Fiskal (PL)</h3>
+          <h3 id="s5PlTitle">Laporan Laba Rugi Komersial & Fiskal (PL)</h3>
           <div class="table-wrap">
             <table>
-              <thead>
+              <thead id="s5PlHead">
                 <tr>
                   <th>Keterangan</th><th class="num">Komersial</th>
                   <th class="num">Koreksi Beda Tetap</th><th class="num">Koreksi Beda Waktu</th><th class="num">Fiskal</th>
@@ -727,7 +764,7 @@
       PENGGOLONGAN_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
       consolidateGlRowsClient, parsePriorYearReferenceClient, computeFixedAssetsClient,
       computeTrialBalanceClient, computeWorkingPaperClient, computeFinancialStatementsClient,
-      parseFaWorkbookClient, parseTbWorkbookClient,
+      parseFaWorkbookClient, parseTbWorkbookClient, inspectTbWorkbookClient, parseTbSheetClient,
     } from './js/pipelineEngine.js';
     import { exportPipelineExcelClient } from './js/pipelineExcel.js';
     import { parseSptMasaPdfClient } from './js/sptMasaParser.js';
@@ -1016,9 +1053,16 @@
         ? pipeState.inspectedSheets
         : pipeState.inspectedSheets.filter(s => s.is_candidate || s.selected);
       const tbody = document.getElementById('sheetConfigBody');
+      const colSelHtml = (s, field, label) => {
+        const cur = s.col_map?.[field];
+        const opts = ['<option value="-1">-- Tidak Ada --</option>']
+          .concat((s.col_options || []).map(o => `<option value="${o.idx}" ${o.idx === cur ? 'selected' : ''}>${esc(o.label)}</option>`)).join('');
+        return `<div><label style="font-size:0.72rem;">${label}</label><select class="inline-input sc-col" data-idx="${pipeState.inspectedSheets.indexOf(s)}" data-field="${field}">${opts}</select></div>`;
+      };
       tbody.innerHTML = list.map((s) => {
         const idx = pipeState.inspectedSheets.indexOf(s);
         const isMirror = s.mode === 'auto_mirror';
+        const showCols = Boolean(s.showCols);
         return `
           <tr>
             <td><input type="checkbox" class="sc-check" data-idx="${idx}" ${s.selected ? 'checked' : ''} /></td>
@@ -1036,7 +1080,20 @@
             </td>
             <td><input class="inline-input sc-kode" data-idx="${idx}" list="coaDatalist" type="text" value="${esc(s.counter_kode)}" placeholder="11.01.xx" ${!isMirror ? 'disabled' : ''} /></td>
             <td><input class="inline-input sc-nama" data-idx="${idx}" type="text" value="${esc(s.counter_nama)}" placeholder="Nama Akun Kas/Bank" ${!isMirror ? 'disabled' : ''} /></td>
-          </tr>`;
+            <td><button class="btn btn-secondary btn-sm sc-col-toggle" data-idx="${idx}" type="button">${showCols ? 'Tutup' : 'Atur Kolom'}</button></td>
+          </tr>
+          ${showCols ? `<tr><td colspan="7" style="background:#f8fafc;padding:10px;">
+            <div class="grid-4" style="gap:8px;">
+              ${colSelHtml(s, 'tanggal', 'Tanggal')}
+              ${colSelHtml(s, 'kode_akun', 'Kode Akun')}
+              ${colSelHtml(s, 'nama_akun', 'Nama Akun')}
+              ${colSelHtml(s, 'keterangan', 'Keterangan')}
+              ${colSelHtml(s, 'debet', 'Debet')}
+              ${colSelHtml(s, 'kredit', 'Kredit')}
+              ${colSelHtml(s, 'amount', 'Nilai Tunggal (+/-)')}
+              <div><label style="font-size:0.72rem;">Baris Header (0-based, -1=tanpa header)</label><input class="inline-input sc-hdr" data-idx="${idx}" type="number" value="${s.hdr_idx ?? -1}" /></div>
+            </div>
+          </td></tr>` : ''}`;
       }).join('');
 
       tbody.querySelectorAll('.sc-check').forEach(el => el.onchange = (e) => {
@@ -1059,6 +1116,22 @@
       tbody.querySelectorAll('.sc-nama').forEach(el => el.onchange = (e) => {
         pipeState.inspectedSheets[Number(e.target.dataset.idx)].counter_nama = e.target.value;
       });
+      tbody.querySelectorAll('.sc-col-toggle').forEach(el => el.onclick = (e) => {
+        const idx = Number(e.target.dataset.idx);
+        pipeState.inspectedSheets[idx].showCols = !pipeState.inspectedSheets[idx].showCols;
+        renderSheetConfigTable();
+      });
+      tbody.querySelectorAll('.sc-col').forEach(el => el.onchange = (e) => {
+        const idx = Number(e.target.dataset.idx);
+        const field = e.target.dataset.field;
+        const v = Number(e.target.value);
+        pipeState.inspectedSheets[idx].col_map = pipeState.inspectedSheets[idx].col_map || {};
+        if (v < 0) delete pipeState.inspectedSheets[idx].col_map[field];
+        else pipeState.inspectedSheets[idx].col_map[field] = v;
+      });
+      tbody.querySelectorAll('.sc-hdr').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].hdr_idx = Number(e.target.value);
+      });
     }
 
     document.getElementById('mergeSheetsBtn').onclick = async () => {
@@ -1069,6 +1142,8 @@
           mode: s.mode,
           counter_kode: s.counter_kode,
           counter_nama: s.counter_nama,
+          hdr_idx: s.hdr_idx,
+          col_map: s.col_map,
         }));
       if (!configs.length) { showPipeErr('Pilih minimal satu sheet untuk digabungkan.'); return; }
       await uploadAndMergeGl(pipeState.pendingGlFiles, configs);
@@ -1234,24 +1309,113 @@
     }
 
     // ====== STEP 3: TB ======
+    const TB_MAP_STORAGE_KEY = 'pajakai_saved_tb_mappings';
+    try {
+      const savedMaps = JSON.parse(localStorage.getItem(TB_MAP_STORAGE_KEY) || '{}');
+      Object.entries(savedMaps).forEach(([k, v]) => {
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), ...v };
+      });
+    } catch {}
+
+    const tbPickerState = { buf: null, sheets: [] };
     const tbExcelInput = document.getElementById('tbExcelInput');
     document.getElementById('pickTbExcelBtn').onclick = () => tbExcelInput.click();
+
+    function populateTbColSelects(sheet) {
+      const opts = ['<option value="-1">-- Tidak Ada --</option>']
+        .concat((sheet.col_options || []).map(o => `<option value="${o.idx}">${esc(o.label)}</option>`)).join('');
+      const setSel = (id, val) => { const el = document.getElementById(id); el.innerHTML = opts; el.value = String(val ?? -1); };
+      setSel('tbColKode', sheet.col_map.kode_akun);
+      setSel('tbColNama', sheet.col_map.nama_akun);
+      const mode = document.getElementById('tbImportModeSelect').value;
+      setSel('tbColSaldo', mode === 'prior_akhir' ? sheet.col_map.saldo_akhir : sheet.col_map.saldo_awal);
+      setSel('tbColFs', sheet.col_map.fs);
+      setSel('tbColAje', sheet.col_map.aje);
+      setSel('tbColMap', sheet.col_map.penggolongan);
+    }
+
     tbExcelInput.onchange = async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
       try {
         const buf = await f.arrayBuffer();
-        const overrides = await parseTbWorkbookClient(buf);
-        pipeState.tbOverrides = { ...pipeState.tbOverrides, ...overrides };
-        await runStep3();
+        const inspected = await inspectTbWorkbookClient(buf);
+        tbPickerState.buf = buf;
+        tbPickerState.sheets = inspected.sheets || [];
+        document.getElementById('tbFileLabel').textContent = f.name;
+        const shSel = document.getElementById('tbSheetSelect');
+        shSel.innerHTML = tbPickerState.sheets.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+        const defSheet = tbPickerState.sheets.find(s => /^tb|trial/i.test(s.name)) || tbPickerState.sheets[0];
+        if (defSheet) {
+          shSel.value = defSheet.name;
+          populateTbColSelects(defSheet);
+        }
+        document.getElementById('tbPickerBox').classList.remove('hidden');
       } catch (err) {
         showPipeErr(err?.message || 'Gagal membaca file TB.');
       } finally {
         tbExcelInput.value = '';
       }
     };
+
+    document.getElementById('tbSheetSelect').onchange = () => {
+      const sh = tbPickerState.sheets.find(s => s.name === document.getElementById('tbSheetSelect').value);
+      if (sh) populateTbColSelects(sh);
+    };
+    document.getElementById('tbImportModeSelect').onchange = () => {
+      const sh = tbPickerState.sheets.find(s => s.name === document.getElementById('tbSheetSelect').value);
+      if (sh) populateTbColSelects(sh);
+    };
+
+    document.getElementById('applyTbImportBtn').onclick = async () => {
+      if (!tbPickerState.buf) return;
+      const sheetName = document.getElementById('tbSheetSelect').value;
+      const sh = tbPickerState.sheets.find(s => s.name === sheetName) || {};
+      const importMode = document.getElementById('tbImportModeSelect').value;
+      const colSaldo = Number(document.getElementById('tbColSaldo').value);
+      const colMap = {
+        kode_akun: Number(document.getElementById('tbColKode').value),
+        nama_akun: Number(document.getElementById('tbColNama').value),
+        fs: Number(document.getElementById('tbColFs').value),
+        saldo_awal: colSaldo,
+        saldo_akhir: colSaldo,
+        aje: Number(document.getElementById('tbColAje').value),
+        penggolongan: Number(document.getElementById('tbColMap').value),
+      };
+      const overrides = await parseTbSheetClient(tbPickerState.buf, {
+        sheetName, hdrIdx: sh.hdr_idx ?? -1, colMap, importMode,
+      });
+      Object.entries(overrides).forEach(([k, v]) => {
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), ...v };
+      });
+      document.getElementById('tbPickerBox').classList.add('hidden');
+      await runStep3();
+    };
+
+    document.getElementById('saveTbMapBtn').onclick = () => {
+      const toSave = {};
+      if (pipeState.tbResult?.rows) {
+        pipeState.tbResult.rows.forEach(r => {
+          if (r.penggolongan) {
+            toSave[r.kode_akun] = { penggolongan: r.penggolongan, nama_akun: r.nama_akun, fs: r.fs };
+          }
+        });
+      }
+      Object.entries(pipeState.tbOverrides).forEach(([k, v]) => {
+        if (v.penggolongan) toSave[k] = { ...(toSave[k] || {}), penggolongan: v.penggolongan };
+      });
+      localStorage.setItem(TB_MAP_STORAGE_KEY, JSON.stringify(toSave));
+      const st = document.getElementById('tbSaveStatus');
+      st.textContent = `✓ ${Object.keys(toSave).length} mapping tersimpan di browser`;
+      setTimeout(() => { st.textContent = ''; }, 4000);
+    };
+
     document.getElementById('recalcTbBtn').onclick = runStep3;
     document.getElementById('tbFsFilter').onchange = renderTbTable;
+    document.getElementById('pipeLang').onchange = async () => {
+      if (pipeState.wpResult) await runStep4();
+      if (pipeState.fsResult) await runStep5();
+    };
 
     const tbConfirmGate = document.getElementById('tbConfirmGate');
     const tbConfirmCheck = document.getElementById('tbConfirmCheck');
@@ -1296,8 +1460,8 @@
       if (!pipeState.tbResult) return;
       const f = document.getElementById('tbFsFilter').value;
       const rows = pipeState.tbResult.rows.filter(r => f === 'ALL' || r.fs === f);
-      const optsHtml = (cur) => ['<option value="">-- Pilih --</option>']
-        .concat(pipeState.penggolonganOptions.map(o => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(o)}</option>`)).join('');
+      const customOpts = [...new Set([...pipeState.penggolonganOptions, ...rows.map(r => r.penggolongan).filter(Boolean)])];
+      document.getElementById('penggolonganDatalist').innerHTML = customOpts.map(o => `<option value="${esc(o)}"></option>`).join('');
 
       document.getElementById('s3TbBody').innerHTML = rows.map(r => `
         <tr>
@@ -1312,7 +1476,7 @@
           <td class="num">${fmtNum(r.saldo_before_aje)}</td>
           <td class="num"><input class="inline-input tb-aje" data-code="${esc(r.kode_akun)}" type="number" value="${r.aje}" style="text-align:right;width:100px;" /></td>
           <td class="num"><strong>${fmtNum(r.saldo_after_aje)}</strong></td>
-          <td><select class="inline-input tb-map" data-code="${esc(r.kode_akun)}">${optsHtml(r.penggolongan)}</select></td>
+          <td><input class="inline-input tb-map" data-code="${esc(r.kode_akun)}" list="penggolonganDatalist" type="text" value="${esc(r.penggolongan)}" placeholder="Pilih / ketik mapping..." style="width:210px;" /></td>
           <td class="num">${fmtNum(r.nde_c)}</td>
         </tr>`).join('');
 
@@ -1328,9 +1492,9 @@
         const k = e.target.dataset.code;
         pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), aje: Number(e.target.value || 0) };
       });
-      document.querySelectorAll('.tb-map').forEach(sel => sel.onchange = (e) => {
+      document.querySelectorAll('.tb-map').forEach(inp => inp.onchange = (e) => {
         const k = e.target.dataset.code;
-        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), penggolongan: e.target.value };
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), penggolongan: e.target.value.trim() };
       });
     }
 
@@ -1343,10 +1507,12 @@
         pipeState.tbResult?.rows || [],
         pipeState.glResult?.rows || pipeState.glRowsRaw,
         Number(document.getElementById('wpPph22').value || 0),
+        Number(document.getElementById('wpPph23').value || 0),
         Number(document.getElementById('wpPph25').value || 0),
         pipeState.priorMode,
         pipeState.priorWpYears,
         pipeState.priorWpRows,
+        document.getElementById('pipeLang').value || 'auto',
       );
       pipeState.wpResult = data;
       const s = data.summary;
@@ -1366,13 +1532,13 @@
       document.getElementById('s4WpHead').innerHTML = `<tr><th>Description</th>${hy.map(y => `<th class="num">${esc(y)}</th>`).join('')}<th class="num">${esc(yr)} (C)</th><th class="num">%</th><th class="num">${esc(yr)} (A)</th><th class="num">%</th><th>Penggolongan SPT</th></tr>`;
       document.getElementById('s4WpBody').innerHTML = data.lines.map(l => `
         <tr>
-          <td>${esc(l.description)}</td>
+          <td>${esc(l.display_description || l.description)}</td>
           ${(l.hist_values || []).map(v => `<td class="num">${fmtNum(v)}</td>`).join('')}
           <td class="num">${fmtNum(l.before_aje)}</td>
           <td class="num">${Number(l.pct_before || 0).toFixed(1)}%</td>
           <td class="num">${fmtNum(l.after_aje)}</td>
           <td class="num">${Number(l.pct_after || 0).toFixed(1)}%</td>
-          <td>${esc(l.penggolongan_spt)}</td>
+          <td>${esc(l.display_spt || l.penggolongan_spt)}</td>
         </tr>`).join('');
 
       document.getElementById('s4FiscalBody').innerHTML = data.fiscal_lines.map(f => `
@@ -1383,7 +1549,9 @@
         <tr class="total-row"><td colspan="2">Total Koreksi Fiskal</td><td class="num">${fmtNum(s.koreksi_before)}</td><td class="num">${fmtNum(s.koreksi_after)}</td></tr>
         <tr class="total-row"><td colspan="2">Penghasilan Neto Fiskal</td><td class="num">${fmtNum(s.neto_fiskal_before)}</td><td class="num">${fmtNum(s.neto_fiskal_after)}</td></tr>
         <tr class="total-row"><td colspan="2">PKP (ROUNDDOWN -3)</td><td class="num">${fmtNum(s.pkp_before)}</td><td class="num">${fmtNum(s.pkp_after)}</td></tr>
-        <tr class="total-row"><td colspan="2">PPh Terutang (Pasal 31E & 22%)</td><td class="num">${fmtNum(s.pph_terutang_before)}</td><td class="num">${fmtNum(s.pph_terutang_after)}</td></tr>`;
+        <tr class="total-row"><td colspan="2">PPh Terutang (Pasal 31E & 22%)</td><td class="num">${fmtNum(s.pph_terutang_before)}</td><td class="num">${fmtNum(s.pph_terutang_after)}</td></tr>
+        <tr><td colspan="2">Kredit Pajak (PPh 22 + 23 + 25)</td><td class="num">${fmtNum(s.pph_22 + s.pph_23 + s.pph_25)}</td><td class="num">${fmtNum(s.pph_22 + s.pph_23 + s.pph_25)}</td></tr>
+        <tr class="total-row"><td colspan="2">PPh Kurang / (Lebih) Bayar</td><td class="num"></td><td class="num">${fmtNum(s.pph_kurang_lebih)}</td></tr>`;
     }
 
     // ====== STEP 5: BS & PL ======
@@ -1392,8 +1560,15 @@
       if (!pipeState.wpResult) await runStep4();
       const data = computeFinancialStatementsClient(pipeState.wpResult);
       pipeState.fsResult = data;
+      const en = data.lang === 'en';
       const bs = data.bs;
       const pl = data.pl;
+
+      document.getElementById('s5BsTitle').textContent = en ? 'Statement of Financial Position (Balance Sheet)' : 'Neraca / Laporan Posisi Keuangan (BS)';
+      document.getElementById('s5BsLeftHead').innerHTML = `<tr><th>${en ? 'ASSETS' : 'AKTIVA'}</th><th class="num">${en ? 'Amount (IDR)' : 'Jumlah (Rp)'}</th></tr>`;
+      document.getElementById('s5BsRightHead').innerHTML = `<tr><th>${en ? 'LIABILITIES AND EQUITY' : 'KEWAJIBAN DAN EKUITAS'}</th><th class="num">${en ? 'Amount (IDR)' : 'Jumlah (Rp)'}</th></tr>`;
+      document.getElementById('s5PlTitle').textContent = en ? 'Statement of Profit or Loss (Commercial & Fiscal)' : 'Laporan Laba Rugi Komersial & Fiskal (PL)';
+      document.getElementById('s5PlHead').innerHTML = `<tr><th>${en ? 'Description' : 'Keterangan'}</th><th class="num">${en ? 'Commercial' : 'Komersial'}</th><th class="num">${en ? 'Perm. Corr.' : 'Koreksi Beda Tetap'}</th><th class="num">${en ? 'Temp. Corr.' : 'Koreksi Beda Waktu'}</th><th class="num">${en ? 'Fiscal' : 'Fiskal'}</th></tr>`;
 
       document.getElementById('s5Alerts').innerHTML = `
         <div class="alert ${bs.balanced && pl.tied_out ? 'alert-success' : 'alert-warn'}">
@@ -1403,36 +1578,36 @@
         </div>`;
 
       document.getElementById('s5BsLeft').innerHTML =
-        '<tr><td colspan="2"><strong>AKTIVA LANCAR</strong></td></tr>' +
+        `<tr><td colspan="2"><strong>${en ? 'CURRENT ASSETS' : 'AKTIVA LANCAR'}</strong></td></tr>` +
         bs.aktiva_lancar.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>Jumlah Aktiva Lancar</td><td class="num">${fmtNum(bs.total_aktiva_lancar)}</td></tr>` +
-        '<tr><td colspan="2"><strong>AKTIVA TETAP</strong></td></tr>' +
+        `<tr class="total-row"><td>${en ? 'Total Current Assets' : 'Jumlah Aktiva Lancar'}</td><td class="num">${fmtNum(bs.total_aktiva_lancar)}</td></tr>` +
+        `<tr><td colspan="2"><strong>${en ? 'FIXED ASSETS' : 'AKTIVA TETAP'}</strong></td></tr>` +
         bs.aktiva_tetap.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>Jumlah Aktiva Tetap</td><td class="num">${fmtNum(bs.total_aktiva_tetap)}</td></tr>` +
-        `<tr class="total-row"><td>JUMLAH AKTIVA</td><td class="num">${fmtNum(bs.total_aktiva)}</td></tr>`;
+        `<tr class="total-row"><td>${en ? 'Total Fixed Assets' : 'Jumlah Aktiva Tetap'}</td><td class="num">${fmtNum(bs.total_aktiva_tetap)}</td></tr>` +
+        `<tr class="total-row"><td>${en ? 'TOTAL ASSETS' : 'JUMLAH AKTIVA'}</td><td class="num">${fmtNum(bs.total_aktiva)}</td></tr>`;
 
       document.getElementById('s5BsRight').innerHTML =
-        '<tr><td colspan="2"><strong>KEWAJIBAN</strong></td></tr>' +
+        `<tr><td colspan="2"><strong>${en ? 'LIABILITIES' : 'KEWAJIBAN'}</strong></td></tr>` +
         bs.kewajiban.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>Jumlah Kewajiban</td><td class="num">${fmtNum(bs.total_kewajiban)}</td></tr>` +
-        '<tr><td colspan="2"><strong>EKUITAS</strong></td></tr>' +
+        `<tr class="total-row"><td>${en ? 'Total Liabilities' : 'Jumlah Kewajiban'}</td><td class="num">${fmtNum(bs.total_kewajiban)}</td></tr>` +
+        `<tr><td colspan="2"><strong>${en ? 'EQUITY' : 'EKUITAS'}</strong></td></tr>` +
         bs.ekuitas.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>Jumlah Ekuitas</td><td class="num">${fmtNum(bs.total_ekuitas)}</td></tr>` +
-        `<tr class="total-row"><td>JUMLAH KEWAJIBAN DAN EKUITAS</td><td class="num">${fmtNum(bs.total_pasiva)}</td></tr>`;
+        `<tr class="total-row"><td>${en ? 'Total Equity' : 'Jumlah Ekuitas'}</td><td class="num">${fmtNum(bs.total_ekuitas)}</td></tr>` +
+        `<tr class="total-row"><td>${en ? 'TOTAL LIABILITIES AND EQUITY' : 'JUMLAH KEWAJIBAN DAN EKUITAS'}</td><td class="num">${fmtNum(bs.total_pasiva)}</td></tr>`;
 
       document.getElementById('s5PlBody').innerHTML =
-        `<tr><td><strong>Penjualan</strong></td><td class="num">${fmtNum(pl.penjualan.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.penjualan.fiskal)}</td></tr>` +
-        `<tr><td><strong>Harga Pokok Penjualan</strong></td><td class="num">${fmtNum(pl.hpp.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.hpp.fiskal)}</td></tr>` +
-        `<tr class="total-row"><td>LABA KOTOR</td><td class="num">${fmtNum(pl.laba_kotor.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.laba_kotor.fiskal)}</td></tr>` +
-        '<tr><td colspan="5"><strong>BEBAN OPERASIONAL</strong></td></tr>' +
+        `<tr><td><strong>${en ? 'Revenue / Sales' : 'Penjualan'}</strong></td><td class="num">${fmtNum(pl.penjualan.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.penjualan.fiskal)}</td></tr>` +
+        `<tr><td><strong>${en ? 'Cost of Goods Sold' : 'Harga Pokok Penjualan'}</strong></td><td class="num">${fmtNum(pl.hpp.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.hpp.fiskal)}</td></tr>` +
+        `<tr class="total-row"><td>${en ? 'GROSS PROFIT' : 'LABA KOTOR'}</td><td class="num">${fmtNum(pl.laba_kotor.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.laba_kotor.fiskal)}</td></tr>` +
+        `<tr><td colspan="5"><strong>${en ? 'OPERATING EXPENSES' : 'BEBAN OPERASIONAL'}</strong></td></tr>` +
         pl.opex_rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${fmtNum(r.komersial)}</td><td class="num">${fmtNum(r.beda_tetap)}</td><td class="num">${fmtNum(r.beda_waktu)}</td><td class="num">${fmtNum(r.fiskal)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>JUMLAH BEBAN OPERASIONAL</td><td class="num">${fmtNum(pl.total_opex.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.total_opex.fiskal)}</td></tr>` +
-        `<tr class="total-row"><td>LABA (RUGI) OPERASI</td><td class="num">${fmtNum(pl.laba_operasi.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.laba_operasi.fiskal)}</td></tr>` +
-        '<tr><td colspan="5"><strong>PENDAPATAN (BEBAN) DILUAR USAHA</strong></td></tr>' +
+        `<tr class="total-row"><td>${en ? 'TOTAL OPERATING EXPENSES' : 'JUMLAH BEBAN OPERASIONAL'}</td><td class="num">${fmtNum(pl.total_opex.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.total_opex.fiskal)}</td></tr>` +
+        `<tr class="total-row"><td>${en ? 'OPERATING PROFIT / (LOSS)' : 'LABA (RUGI) OPERASI'}</td><td class="num">${fmtNum(pl.laba_operasi.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.laba_operasi.fiskal)}</td></tr>` +
+        `<tr><td colspan="5"><strong>${en ? 'OTHER INCOME / (EXPENSES)' : 'PENDAPATAN (BEBAN) DILUAR USAHA'}</strong></td></tr>` +
         pl.other_rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${fmtNum(r.komersial)}</td><td class="num">${fmtNum(r.beda_tetap)}</td><td class="num">${fmtNum(r.beda_waktu)}</td><td class="num">${fmtNum(r.fiskal)}</td></tr>`).join('') +
-        `<tr class="total-row"><td>LABA SEBELUM PAJAK PENGHASILAN</td><td class="num">${fmtNum(pl.ebt.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.ebt.fiskal)}</td></tr>` +
-        `<tr><td><strong>PPh Terutang</strong></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"><strong>${fmtNum(pl.pph_terutang)}</strong></td></tr>` +
-        `<tr class="total-row"><td>PPh Kurang Bayar / (Lebih Bayar)</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.pph_kurang_lebih)}</td></tr>`;
+        `<tr class="total-row"><td>${en ? 'NET PROFIT BEFORE INCOME TAX' : 'LABA SEBELUM PAJAK PENGHASILAN'}</td><td class="num">${fmtNum(pl.ebt.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.ebt.fiskal)}</td></tr>` +
+        `<tr><td><strong>${en ? 'Income Tax Payable' : 'PPh Terutang'}</strong></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"><strong>${fmtNum(pl.pph_terutang)}</strong></td></tr>` +
+        `<tr class="total-row"><td>${en ? 'Income Tax Underpayment / (Overpayment)' : 'PPh Kurang Bayar / (Lebih Bayar)'}</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.pph_kurang_lebih)}</td></tr>`;
     }
 
     // ====== EXPORT 7-SHEET EXCEL ======
@@ -1448,6 +1623,7 @@
           tbRows: pipeState.tbResult?.rows || [],
           wpResult: pipeState.wpResult || {},
           pph22: Number(document.getElementById('wpPph22').value || 0),
+          pph23: Number(document.getElementById('wpPph23').value || 0),
           pph25: Number(document.getElementById('wpPph25').value || 0),
         });
       } catch (err) {

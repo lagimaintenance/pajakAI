@@ -6,11 +6,11 @@ import {
 } from './excelStyles.js';
 import {
   BS_LEFT_CURRENT, BS_LEFT_FIXED, BS_RIGHT_EQUITY, BS_RIGHT_LIAB,
-  FISCAL_CORRECTION_LINES, PL_OPEX_CAPTIONS, PL_OTHER_CAPTIONS, WP_TEMPLATE_LINES,
+  FISCAL_CORRECTION_LINES, PL_OPEX_CAPTIONS, PL_OTHER_CAPTIONS, WP_TEMPLATE_LINES, trLabel,
 } from './pipelineEngine.js';
 
 export async function exportPipelineExcelClient({
-  companyName, fiscalYear, glRows, faAssets, tbRows, wpResult, pph22 = 0, pph25 = 0,
+  companyName, fiscalYear, glRows, faAssets, tbRows, wpResult, pph22 = 0, pph23 = 0, pph25 = 0,
 }) {
   const wb = new window.ExcelJS.Workbook();
   const wsStatus = wb.addWorksheet('Status');
@@ -219,7 +219,7 @@ export async function exportPipelineExcelClient({
     wsWp.getCell(rn, afterColIdx).value = { formula: `${pfx}SUMIFS(TB!I:I, TB!K:K, WP!A${rn})` };
     wsWp.getCell(rn, afterColIdx).numFmt = ACCT_FMT;
     writePctCells(rn, denomRef);
-    wsWp.getCell(rn, sptColIdx).value = info.penggolongan_spt || spt;
+    wsWp.getCell(rn, sptColIdx).value = trLabel(info.penggolongan_spt || spt, lang);
     for (let c = 1; c <= totWpCols; c++) {
       wsWp.getCell(rn, c).font = FONT_DATA;
       wsWp.getCell(rn, c).border = BORDER_DATA;
@@ -229,13 +229,16 @@ export async function exportPipelineExcelClient({
     return rn;
   }
 
+  const lang = wpResult?.lang || 'id';
+  const allWpLines = [...WP_TEMPLATE_LINES, ...(wpResult?.custom_lines || [])];
+
   // Assets
-  const assetLines = WP_TEMPLATE_LINES.filter((l) => l.section === 'ASSET' || l.section === 'ASSET_FIXED');
+  const assetLines = allWpLines.filter((l) => l.section === 'ASSET' || l.section === 'ASSET_FIXED');
   const assetStart = rIdx;
   const assetTotRow = assetStart + assetLines.length;
   assetLines.forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(assetTotRow)));
   const assetEnd = rIdx - 1;
-  wsWp.getCell(assetTotRow, 1).value = 'TOTAL ASET'; wsWp.getCell(assetTotRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(assetTotRow, 1).value = lang === 'en' ? 'TOTAL ASSETS' : 'TOTAL ASET'; wsWp.getCell(assetTotRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     const c = wsWp.getCell(assetTotRow, vc);
@@ -246,7 +249,7 @@ export async function exportPipelineExcelClient({
   rIdx = assetTotRow + 2;
 
   // Liab & Equity
-  const liabLines = WP_TEMPLATE_LINES.filter((l) => ['LIABILITY', 'EQUITY', 'EQUITY_CURRENT'].includes(l.section));
+  const liabLines = allWpLines.filter((l) => ['LIABILITY', 'EQUITY', 'EQUITY_CURRENT'].includes(l.section));
   const liabStart = rIdx;
   const liabTotRow = liabStart + liabLines.length;
   liabLines.forEach((l) => {
@@ -259,7 +262,7 @@ export async function exportPipelineExcelClient({
         wsWp.getCell(rn, valColIndices[hI]).numFmt = ACCT_FMT;
       });
       writePctCells(rn, String(liabTotRow));
-      wsWp.getCell(rn, sptColIdx).value = info.penggolongan_spt || l.spt;
+      wsWp.getCell(rn, sptColIdx).value = trLabel(info.penggolongan_spt || l.spt, lang);
       for (let c = 1; c <= totWpCols; c++) { wsWp.getCell(rn, c).font = FONT_DATA; wsWp.getCell(rn, c).border = BORDER_DATA; }
       rowLookup[l.desc] = rn;
       rIdx++;
@@ -268,7 +271,7 @@ export async function exportPipelineExcelClient({
     }
   });
   const liabEnd = rIdx - 1;
-  wsWp.getCell(liabTotRow, 1).value = 'TOTAL LIABILITAS DAN EKUITAS'; wsWp.getCell(liabTotRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(liabTotRow, 1).value = lang === 'en' ? 'TOTAL LIABILITIES AND EQUITY' : 'TOTAL LIABILITAS DAN EKUITAS'; wsWp.getCell(liabTotRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     const c = wsWp.getCell(liabTotRow, vc);
@@ -278,7 +281,7 @@ export async function exportPipelineExcelClient({
   writePctCells(liabTotRow, String(liabTotRow));
   rIdx = liabTotRow + 1;
   const wpBsDiffRow = rIdx;
-  wsWp.getCell(wpBsDiffRow, 1).value = 'Selisih Neraca (Aset - Liabilitas & Ekuitas)'; wsWp.getCell(wpBsDiffRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(wpBsDiffRow, 1).value = lang === 'en' ? 'Balance Sheet Diff (Assets - Liab & Equity)' : 'Selisih Neraca (Aset - Liabilitas & Ekuitas)'; wsWp.getCell(wpBsDiffRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     wsWp.getCell(wpBsDiffRow, vc).value = { formula: `${cl}${assetTotRow}-${cl}${liabTotRow}` };
@@ -288,12 +291,12 @@ export async function exportPipelineExcelClient({
 
   // Revenue & COGS
   const revRow = rIdx;
-  WP_TEMPLATE_LINES.filter((l) => l.section === 'REVENUE').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
+  allWpLines.filter((l) => l.section === 'REVENUE').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
   const cogsStart = rIdx;
-  WP_TEMPLATE_LINES.filter((l) => l.section === 'COGS').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
+  allWpLines.filter((l) => l.section === 'COGS').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
   const cogsEnd = rIdx - 1;
   const grossRow = rIdx;
-  wsWp.getCell(grossRow, 1).value = 'LABA KOTOR'; wsWp.getCell(grossRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(grossRow, 1).value = lang === 'en' ? 'GROSS PROFIT' : 'LABA KOTOR'; wsWp.getCell(grossRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     const c = wsWp.getCell(grossRow, vc);
@@ -304,12 +307,12 @@ export async function exportPipelineExcelClient({
   rIdx += 2;
 
   // OPEX
-  wsWp.getCell(rIdx++, 1).value = 'BEBAN USAHA';
+  wsWp.getCell(rIdx++, 1).value = lang === 'en' ? 'OPERATING EXPENSES' : 'BEBAN USAHA';
   const opexStart = rIdx;
-  WP_TEMPLATE_LINES.filter((l) => l.section === 'OPEX').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
+  allWpLines.filter((l) => l.section === 'OPEX').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
   const opexEnd = rIdx - 1;
   const opexTotRow = rIdx++;
-  wsWp.getCell(opexTotRow, 1).value = 'TOTAL BEBAN UMUM DAN ADMINISTRASI'; wsWp.getCell(opexTotRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(opexTotRow, 1).value = lang === 'en' ? 'TOTAL OPERATING EXPENSES' : 'TOTAL BEBAN UMUM DAN ADMINISTRASI'; wsWp.getCell(opexTotRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     const c = wsWp.getCell(opexTotRow, vc);
@@ -319,7 +322,7 @@ export async function exportPipelineExcelClient({
   writePctCells(opexTotRow, String(revRow));
 
   const opProfitRow = rIdx;
-  wsWp.getCell(opProfitRow, 1).value = 'Laba / (Rugi) dari operasi'; wsWp.getCell(opProfitRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(opProfitRow, 1).value = lang === 'en' ? 'Operating Profit / (Loss)' : 'Laba / (Rugi) dari operasi'; wsWp.getCell(opProfitRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     wsWp.getCell(opProfitRow, vc).value = { formula: `${cl}${grossRow}-${cl}${opexTotRow}` };
@@ -330,10 +333,10 @@ export async function exportPipelineExcelClient({
 
   // Other & EBT
   const otherStart = rIdx;
-  WP_TEMPLATE_LINES.filter((l) => l.section === 'OTHER').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
+  allWpLines.filter((l) => l.section === 'OTHER').forEach((l) => writeWpLine(l.desc, l.sign, l.spt, String(revRow)));
   const otherEnd = rIdx - 1;
   const otherTotRow = rIdx++;
-  wsWp.getCell(otherTotRow, 1).value = 'Total Penghasilan / (Beban) Lain-Lain'; wsWp.getCell(otherTotRow, 1).font = FONT_TOTAL;
+  wsWp.getCell(otherTotRow, 1).value = lang === 'en' ? 'Total Other Income / (Expenses)' : 'Total Penghasilan / (Beban) Lain-Lain'; wsWp.getCell(otherTotRow, 1).font = FONT_TOTAL;
   valColIndices.forEach((vc) => {
     const cl = colLetter(vc);
     const c = wsWp.getCell(otherTotRow, vc);
@@ -417,6 +420,10 @@ export async function exportPipelineExcelClient({
   wsWp.getCell(pph22Row, 1).value = '- PPh Pasal 22';
   wsWp.getCell(pph22Row, beforeColIdx).value = Number(pph22); wsWp.getCell(pph22Row, beforeColIdx).numFmt = ACCT_FMT;
   wsWp.getCell(pph22Row, afterColIdx).value = Number(pph22); wsWp.getCell(pph22Row, afterColIdx).numFmt = ACCT_FMT;
+  const pph23Row = rIdx++;
+  wsWp.getCell(pph23Row, 1).value = '- PPh Pasal 23';
+  wsWp.getCell(pph23Row, beforeColIdx).value = Number(pph23); wsWp.getCell(pph23Row, beforeColIdx).numFmt = ACCT_FMT;
+  wsWp.getCell(pph23Row, afterColIdx).value = Number(pph23); wsWp.getCell(pph23Row, afterColIdx).numFmt = ACCT_FMT;
   const pph25Row = rIdx++;
   wsWp.getCell(pph25Row, 1).value = '- PPh Pasal 25';
   wsWp.getCell(pph25Row, beforeColIdx).value = Number(pph25); wsWp.getCell(pph25Row, beforeColIdx).numFmt = ACCT_FMT;
@@ -428,105 +435,117 @@ export async function exportPipelineExcelClient({
   autoFitColumns(wsWp);
 
   // 6. BS
+  const customLines = wpResult?.custom_lines || [];
+  const bsLeftCurCaps = [...BS_LEFT_CURRENT, ...customLines.filter((l) => l.section === 'ASSET').map((l) => l.spt)];
+  const bsLeftFixCaps = [...BS_LEFT_FIXED, ...customLines.filter((l) => l.section === 'ASSET_FIXED').map((l) => l.spt)];
+  const bsRightLiabCaps = [...BS_RIGHT_LIAB, ...customLines.filter((l) => l.section === 'LIABILITY').map((l) => l.spt)];
+  const bsRightEqCaps = [...BS_RIGHT_EQUITY, ...customLines.filter((l) => l.section === 'EQUITY').map((l) => l.spt)];
+
   wsBs.getCell('A1').value = { formula: 'GL!A1' }; wsBs.getCell('A1').font = FONT_TITLE;
-  wsBs.getCell('A2').value = 'LAPORAN POSISI KEUANGAN'; wsBs.getCell('A2').font = FONT_TITLE;
-  wsBs.getCell('A3').value = `Per 31 Desember ${fiscalYear}`; wsBs.getCell('A3').font = FONT_TOTAL;
-  wsBs.getCell(6, 1).value = 'AKTIVA'; wsBs.getCell(6, 4).value = 'KEWAJIBAN DAN EKUITAS';
+  wsBs.getCell('A2').value = lang === 'en' ? 'STATEMENT OF FINANCIAL POSITION (BALANCE SHEET)' : 'LAPORAN POSISI KEUANGAN'; wsBs.getCell('A2').font = FONT_TITLE;
+  wsBs.getCell('A3').value = lang === 'en' ? `As of December 31, ${fiscalYear}` : `Per 31 Desember ${fiscalYear}`; wsBs.getCell('A3').font = FONT_TOTAL;
+  wsBs.getCell(6, 1).value = lang === 'en' ? 'ASSETS' : 'AKTIVA'; wsBs.getCell(6, 4).value = lang === 'en' ? 'LIABILITIES AND EQUITY' : 'KEWAJIBAN DAN EKUITAS';
   styleHeaderRow(wsBs, 6, 6);
   wsBs.views = [{ state: 'frozen', ySplit: 6 }];
 
-  wsBs.getCell(8, 1).value = 'AKTIVA LANCAR :'; wsBs.getCell(8, 1).font = FONT_TOTAL;
-  wsBs.getCell(8, 4).value = 'KEWAJIBAN :'; wsBs.getCell(8, 4).font = FONT_TOTAL;
+  wsBs.getCell(8, 1).value = lang === 'en' ? 'CURRENT ASSETS :' : 'AKTIVA LANCAR :'; wsBs.getCell(8, 1).font = FONT_TOTAL;
+  wsBs.getCell(8, 4).value = lang === 'en' ? 'LIABILITIES :' : 'KEWAJIBAN :'; wsBs.getCell(8, 4).font = FONT_TOTAL;
 
   let lRow = 9;
-  BS_LEFT_CURRENT.forEach((cap) => {
-    wsBs.getCell(lRow, 2).value = cap;
+  bsLeftCurCaps.forEach((cap) => {
+    wsBs.getCell(lRow, 2).value = trLabel(cap, lang);
     wsBs.getCell(lRow, 3).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},BS!B${lRow})` };
     wsBs.getCell(lRow, 3).numFmt = ACCT_FMT;
     lRow++;
   });
-  const bsLancarTot = lRow;
-  wsBs.getCell(bsLancarTot, 2).value = 'Jumlah Aktiva Lancar'; wsBs.getCell(bsLancarTot, 2).font = FONT_TOTAL;
-  wsBs.getCell(bsLancarTot, 3).value = { formula: `SUM(C9:C${bsLancarTot - 1})` };
+  const bsLancarTot = Math.max(lRow, 9 + bsRightLiabCaps.length);
+  wsBs.getCell(bsLancarTot, 2).value = lang === 'en' ? 'Total Current Assets' : 'Jumlah Aktiva Lancar'; wsBs.getCell(bsLancarTot, 2).font = FONT_TOTAL;
+  wsBs.getCell(bsLancarTot, 3).value = { formula: `SUM(C9:C${lRow - 1})` };
   wsBs.getCell(bsLancarTot, 3).font = FONT_TOTAL; wsBs.getCell(bsLancarTot, 3).numFmt = ACCT_FMT; wsBs.getCell(bsLancarTot, 3).border = BORDER_TOTAL;
 
   let rRow = 9;
-  BS_RIGHT_LIAB.forEach((cap) => {
-    wsBs.getCell(rRow, 5).value = cap;
+  bsRightLiabCaps.forEach((cap) => {
+    wsBs.getCell(rRow, 5).value = trLabel(cap, lang);
     wsBs.getCell(rRow, 6).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},BS!E${rRow})` };
     wsBs.getCell(rRow, 6).numFmt = ACCT_FMT;
     rRow++;
   });
   const bsLiabTot = bsLancarTot;
-  wsBs.getCell(bsLiabTot, 5).value = 'Jumlah Kewajiban'; wsBs.getCell(bsLiabTot, 5).font = FONT_TOTAL;
+  wsBs.getCell(bsLiabTot, 5).value = lang === 'en' ? 'Total Liabilities' : 'Jumlah Kewajiban'; wsBs.getCell(bsLiabTot, 5).font = FONT_TOTAL;
   wsBs.getCell(bsLiabTot, 6).value = { formula: `SUM(F9:F${rRow - 1})` };
   wsBs.getCell(bsLiabTot, 6).font = FONT_TOTAL; wsBs.getCell(bsLiabTot, 6).numFmt = ACCT_FMT; wsBs.getCell(bsLiabTot, 6).border = BORDER_TOTAL;
 
   const sec2 = bsLancarTot + 2;
-  wsBs.getCell(sec2, 1).value = 'AKTIVA TETAP :'; wsBs.getCell(sec2, 1).font = FONT_TOTAL;
-  wsBs.getCell(sec2, 4).value = 'EKUITAS :'; wsBs.getCell(sec2, 4).font = FONT_TOTAL;
+  wsBs.getCell(sec2, 1).value = lang === 'en' ? 'FIXED ASSETS :' : 'AKTIVA TETAP :'; wsBs.getCell(sec2, 1).font = FONT_TOTAL;
+  wsBs.getCell(sec2, 4).value = lang === 'en' ? 'EQUITY :' : 'EKUITAS :'; wsBs.getCell(sec2, 4).font = FONT_TOTAL;
   let l2Row = sec2 + 1; const l2Start = l2Row;
-  BS_LEFT_FIXED.forEach((cap) => {
-    wsBs.getCell(l2Row, 2).value = cap;
+  bsLeftFixCaps.forEach((cap) => {
+    wsBs.getCell(l2Row, 2).value = trLabel(cap, lang);
     wsBs.getCell(l2Row, 3).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},BS!B${l2Row})` };
     wsBs.getCell(l2Row, 3).numFmt = ACCT_FMT;
     l2Row++;
   });
   let r2Row = sec2 + 1; const r2Start = r2Row;
-  BS_RIGHT_EQUITY.forEach((cap) => {
-    wsBs.getCell(r2Row, 5).value = cap;
+  bsRightEqCaps.forEach((cap) => {
+    wsBs.getCell(r2Row, 5).value = trLabel(cap, lang);
     wsBs.getCell(r2Row, 6).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},BS!E${r2Row})` };
     wsBs.getCell(r2Row, 6).numFmt = ACCT_FMT;
     r2Row++;
   });
   const sec2Tot = Math.max(l2Row, r2Row) + 1;
-  wsBs.getCell(sec2Tot, 2).value = 'Jumlah Aktiva Tetap'; wsBs.getCell(sec2Tot, 2).font = FONT_TOTAL;
+  wsBs.getCell(sec2Tot, 2).value = lang === 'en' ? 'Total Fixed Assets' : 'Jumlah Aktiva Tetap'; wsBs.getCell(sec2Tot, 2).font = FONT_TOTAL;
   wsBs.getCell(sec2Tot, 3).value = { formula: `SUM(C${l2Start}:C${l2Row - 1})` };
   wsBs.getCell(sec2Tot, 3).font = FONT_TOTAL; wsBs.getCell(sec2Tot, 3).numFmt = ACCT_FMT; wsBs.getCell(sec2Tot, 3).border = BORDER_TOTAL;
 
-  wsBs.getCell(sec2Tot, 5).value = 'Jumlah Ekuitas'; wsBs.getCell(sec2Tot, 5).font = FONT_TOTAL;
+  wsBs.getCell(sec2Tot, 5).value = lang === 'en' ? 'Total Equity' : 'Jumlah Ekuitas'; wsBs.getCell(sec2Tot, 5).font = FONT_TOTAL;
   wsBs.getCell(sec2Tot, 6).value = { formula: `SUM(F${r2Start}:F${r2Row - 1})` };
   wsBs.getCell(sec2Tot, 6).font = FONT_TOTAL; wsBs.getCell(sec2Tot, 6).numFmt = ACCT_FMT; wsBs.getCell(sec2Tot, 6).border = BORDER_TOTAL;
 
   const bsGrand = sec2Tot + 2;
-  wsBs.getCell(bsGrand, 1).value = 'JUMLAH AKTIVA'; wsBs.getCell(bsGrand, 1).font = FONT_TOTAL;
+  wsBs.getCell(bsGrand, 1).value = lang === 'en' ? 'TOTAL ASSETS' : 'JUMLAH AKTIVA'; wsBs.getCell(bsGrand, 1).font = FONT_TOTAL;
   wsBs.getCell(bsGrand, 3).value = { formula: `C${bsLancarTot}+C${sec2Tot}` };
   wsBs.getCell(bsGrand, 3).font = FONT_TOTAL; wsBs.getCell(bsGrand, 3).numFmt = ACCT_FMT; wsBs.getCell(bsGrand, 3).fill = FILL_TOTAL; wsBs.getCell(bsGrand, 3).border = BORDER_TOTAL;
-  wsBs.getCell(bsGrand, 4).value = 'JUMLAH KEWAJIBAN DAN EKUITAS'; wsBs.getCell(bsGrand, 4).font = FONT_TOTAL;
+  wsBs.getCell(bsGrand, 4).value = lang === 'en' ? 'TOTAL LIABILITIES AND EQUITY' : 'JUMLAH KEWAJIBAN DAN EKUITAS'; wsBs.getCell(bsGrand, 4).font = FONT_TOTAL;
   wsBs.getCell(bsGrand, 6).value = { formula: `F${bsLiabTot}+F${sec2Tot}` };
   wsBs.getCell(bsGrand, 6).font = FONT_TOTAL; wsBs.getCell(bsGrand, 6).numFmt = ACCT_FMT; wsBs.getCell(bsGrand, 6).fill = FILL_TOTAL; wsBs.getCell(bsGrand, 6).border = BORDER_TOTAL;
   const bsCheck = bsGrand + 2;
-  wsBs.getCell(bsCheck, 1).value = 'Selisih Neraca (Aktiva - Pasiva)'; wsBs.getCell(bsCheck, 1).font = FONT_TOTAL;
+  wsBs.getCell(bsCheck, 1).value = lang === 'en' ? 'Balance Check (Assets - Liab & Equity)' : 'Selisih Neraca (Aktiva - Pasiva)'; wsBs.getCell(bsCheck, 1).font = FONT_TOTAL;
   wsBs.getCell(bsCheck, 3).value = { formula: `C${bsGrand}-F${bsGrand}` }; wsBs.getCell(bsCheck, 3).numFmt = ACCT_FMT;
   autoFitColumns(wsBs);
 
   // 7. PL
+  const plOpexCaps = [...PL_OPEX_CAPTIONS, ...customLines.filter((l) => l.section === 'OPEX').map((l) => l.spt)];
+  const plOtherCaps = [...PL_OTHER_CAPTIONS, ...customLines.filter((l) => l.section === 'OTHER').map((l) => l.spt)];
+
   wsPl.getCell('A1').value = { formula: 'BS!A1' }; wsPl.getCell('A1').font = FONT_TITLE;
-  wsPl.getCell('A2').value = 'LAPORAN LABA RUGI'; wsPl.getCell('A2').font = FONT_TITLE;
-  wsPl.getCell('A3').value = `Untuk periode yang berakhir pada 31 Desember ${fiscalYear}`; wsPl.getCell('A3').font = FONT_TOTAL;
-  ['KETERANGAN', 'KOMERSIAL', 'KOREKSI FISKAL (BEDA TETAP)', 'KOREKSI FISKAL (BEDA WAKTU)', 'FISKAL'].forEach((h, i) => { wsPl.getCell(6, i + 1).value = h; });
+  wsPl.getCell('A2').value = lang === 'en' ? 'STATEMENT OF PROFIT OR LOSS' : 'LAPORAN LABA RUGI'; wsPl.getCell('A2').font = FONT_TITLE;
+  wsPl.getCell('A3').value = lang === 'en' ? `For the year ended December 31, ${fiscalYear}` : `Untuk periode yang berakhir pada 31 Desember ${fiscalYear}`; wsPl.getCell('A3').font = FONT_TOTAL;
+  (lang === 'en'
+    ? ['DESCRIPTION', 'COMMERCIAL', 'FISCAL CORR. (PERMANENT)', 'FISCAL CORR. (TEMPORARY)', 'FISCAL']
+    : ['KETERANGAN', 'KOMERSIAL', 'KOREKSI FISKAL (BEDA TETAP)', 'KOREKSI FISKAL (BEDA WAKTU)', 'FISKAL']
+  ).forEach((h, i) => { wsPl.getCell(6, i + 1).value = h; });
   styleHeaderRow(wsPl, 6, 5);
   wsPl.views = [{ state: 'frozen', ySplit: 6 }];
 
-  wsPl.getCell(9, 1).value = 'Penjualan'; wsPl.getCell(9, 1).font = FONT_TOTAL;
+  wsPl.getCell(9, 1).value = trLabel('Penjualan', lang); wsPl.getCell(9, 1).font = FONT_TOTAL;
   wsPl.getCell(9, 2).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},PL!A9)` }; wsPl.getCell(9, 2).numFmt = ACCT_FMT;
   wsPl.getCell(9, 3).value = 0; wsPl.getCell(9, 3).numFmt = ACCT_FMT;
   wsPl.getCell(9, 4).value = 0; wsPl.getCell(9, 4).numFmt = ACCT_FMT;
   wsPl.getCell(9, 5).value = { formula: 'B9+C9+D9' }; wsPl.getCell(9, 5).numFmt = ACCT_FMT;
 
-  wsPl.getCell(11, 1).value = 'Harga Pokok Penjualan'; wsPl.getCell(11, 1).font = FONT_TOTAL;
+  wsPl.getCell(11, 1).value = trLabel('Harga Pokok Penjualan', lang); wsPl.getCell(11, 1).font = FONT_TOTAL;
   wsPl.getCell(11, 2).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},PL!A11)` }; wsPl.getCell(11, 2).numFmt = ACCT_FMT;
   wsPl.getCell(11, 3).value = 0; wsPl.getCell(11, 3).numFmt = ACCT_FMT;
   wsPl.getCell(11, 4).value = 0; wsPl.getCell(11, 4).numFmt = ACCT_FMT;
   wsPl.getCell(11, 5).value = { formula: 'B11-C11-D11' }; wsPl.getCell(11, 5).numFmt = ACCT_FMT;
 
-  wsPl.getCell(13, 1).value = 'LABA KOTOR'; wsPl.getCell(13, 2).value = { formula: 'B9-B11' }; wsPl.getCell(13, 5).value = { formula: 'E9-E11' };
+  wsPl.getCell(13, 1).value = lang === 'en' ? 'GROSS PROFIT' : 'LABA KOTOR'; wsPl.getCell(13, 2).value = { formula: 'B9-B11' }; wsPl.getCell(13, 5).value = { formula: 'E9-E11' };
   [1, 2, 5].forEach((c) => { wsPl.getCell(13, c).font = FONT_TOTAL; wsPl.getCell(13, c).fill = FILL_TOTAL; if (c > 1) wsPl.getCell(13, c).numFmt = ACCT_FMT; });
 
-  wsPl.getCell(15, 1).value = 'BEBAN OPERASIONAL'; wsPl.getCell(15, 1).font = FONT_SECTION;
+  wsPl.getCell(15, 1).value = lang === 'en' ? 'OPERATING EXPENSES' : 'BEBAN OPERASIONAL'; wsPl.getCell(15, 1).font = FONT_SECTION;
   let plR = 16; const opexPlStart = plR;
-  PL_OPEX_CAPTIONS.forEach((cap) => {
-    wsPl.getCell(plR, 1).value = cap;
+  plOpexCaps.forEach((cap) => {
+    wsPl.getCell(plR, 1).value = trLabel(cap, lang);
     wsPl.getCell(plR, 2).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},PL!A${plR})` };
     if (cap === 'Beban Penyusutan Aset Tetap') {
       wsPl.getCell(plR, 3).value = 0;
@@ -544,7 +563,7 @@ export async function exportPipelineExcelClient({
   });
   const opexPlEnd = plR - 1;
   const plOpexTot = plR;
-  wsPl.getCell(plOpexTot, 1).value = 'JUMLAH BEBAN OPERASIONAL'; wsPl.getCell(plOpexTot, 1).font = FONT_TOTAL;
+  wsPl.getCell(plOpexTot, 1).value = lang === 'en' ? 'TOTAL OPERATING EXPENSES' : 'JUMLAH BEBAN OPERASIONAL'; wsPl.getCell(plOpexTot, 1).font = FONT_TOTAL;
   [[2, 'B'], [3, 'C'], [4, 'D'], [5, 'E']].forEach(([ci, cl]) => {
     const c = wsPl.getCell(plOpexTot, ci);
     c.value = { formula: `SUM(${cl}${opexPlStart}:${cl}${opexPlEnd})` };
@@ -552,14 +571,14 @@ export async function exportPipelineExcelClient({
   });
   plR += 2;
   const plOpProfit = plR;
-  wsPl.getCell(plOpProfit, 1).value = 'LABA (RUGI) OPERASI'; wsPl.getCell(plOpProfit, 1).font = FONT_TOTAL;
+  wsPl.getCell(plOpProfit, 1).value = lang === 'en' ? 'OPERATING PROFIT / (LOSS)' : 'LABA (RUGI) OPERASI'; wsPl.getCell(plOpProfit, 1).font = FONT_TOTAL;
   wsPl.getCell(plOpProfit, 2).value = { formula: `B13-B${plOpexTot}` }; wsPl.getCell(plOpProfit, 2).numFmt = ACCT_FMT;
   wsPl.getCell(plOpProfit, 5).value = { formula: `E13-E${plOpexTot}` }; wsPl.getCell(plOpProfit, 5).numFmt = ACCT_FMT;
   plR += 2;
-  wsPl.getCell(plR++, 1).value = 'PENDAPATAN (BEBAN) DILUAR USAHA :';
+  wsPl.getCell(plR++, 1).value = lang === 'en' ? 'OTHER INCOME / (EXPENSES) :' : 'PENDAPATAN (BEBAN) DILUAR USAHA :';
   const otherPlStart = plR;
-  PL_OTHER_CAPTIONS.forEach((cap) => {
-    wsPl.getCell(plR, 1).value = cap;
+  plOtherCaps.forEach((cap) => {
+    wsPl.getCell(plR, 1).value = trLabel(cap, lang);
     wsPl.getCell(plR, 2).value = { formula: `SUMIFS(WP!$${afterColLet}:$${afterColLet},WP!$${sptColLet}:$${sptColLet},PL!A${plR})` };
     wsPl.getCell(plR, 3).value = cap === 'Pendapatan Bunga Bank' ? { formula: `WP!${afterColLet}${rowLookup.KOR_Final}` } : 0;
     wsPl.getCell(plR, 4).value = 0;
@@ -569,7 +588,7 @@ export async function exportPipelineExcelClient({
   });
   const otherPlEnd = plR - 1;
   const plOtherTot = plR;
-  wsPl.getCell(plOtherTot, 1).value = 'JUMLAH PENDAPATAN (BEBAN) DILUAR USAHA'; wsPl.getCell(plOtherTot, 1).font = FONT_TOTAL;
+  wsPl.getCell(plOtherTot, 1).value = lang === 'en' ? 'TOTAL OTHER INCOME / (EXPENSES)' : 'JUMLAH PENDAPATAN (BEBAN) DILUAR USAHA'; wsPl.getCell(plOtherTot, 1).font = FONT_TOTAL;
   [[2, 'B'], [3, 'C'], [4, 'D'], [5, 'E']].forEach(([ci, cl]) => {
     const c = wsPl.getCell(plOtherTot, ci);
     c.value = { formula: `SUM(${cl}${otherPlStart}:${cl}${otherPlEnd})` };
@@ -577,15 +596,16 @@ export async function exportPipelineExcelClient({
   });
   plR += 2;
   const plEbt = plR;
-  wsPl.getCell(plEbt, 1).value = 'LABA (RUGI) BERSIH SEBELUM PAJAK PENGHASILAN';
+  wsPl.getCell(plEbt, 1).value = lang === 'en' ? 'NET PROFIT / (LOSS) BEFORE INCOME TAX' : 'LABA (RUGI) BERSIH SEBELUM PAJAK PENGHASILAN';
   wsPl.getCell(plEbt, 2).value = { formula: `B${plOpProfit}+B${plOtherTot}` };
   wsPl.getCell(plEbt, 5).value = { formula: `E${plOpProfit}+E${plOtherTot}` };
   [1, 2, 5].forEach((c) => { wsPl.getCell(plEbt, c).font = FONT_TOTAL; wsPl.getCell(plEbt, c).fill = FILL_SECTION; if (c > 1) wsPl.getCell(plEbt, c).numFmt = ACCT_FMT; });
   plR += 2;
-  wsPl.getCell(plR, 1).value = 'PPh Terutang'; wsPl.getCell(plR, 5).value = { formula: `WP!${afterColLet}${pphRow}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
-  wsPl.getCell(plR, 1).value = 'Kredit Pajak - PPh Pasal 22'; wsPl.getCell(plR, 5).value = { formula: `-WP!${afterColLet}${pph22Row}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
-  wsPl.getCell(plR, 1).value = 'Kredit Pajak - PPh Pasal 25'; wsPl.getCell(plR, 5).value = { formula: `-WP!${afterColLet}${pph25Row}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
-  wsPl.getCell(plR, 1).value = 'PPh Kurang Bayar / (Lebih Bayar)'; wsPl.getCell(plR, 5).value = { formula: `SUM(E${plR - 3}:E${plR - 1})` }; wsPl.getCell(plR, 5).numFmt = ACCT_FMT;
+  wsPl.getCell(plR, 1).value = lang === 'en' ? 'Income Tax Payable' : 'PPh Terutang'; wsPl.getCell(plR, 5).value = { formula: `WP!${afterColLet}${pphRow}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
+  wsPl.getCell(plR, 1).value = lang === 'en' ? 'Tax Credit - Art. 22' : 'Kredit Pajak - PPh Pasal 22'; wsPl.getCell(plR, 5).value = { formula: `-WP!${afterColLet}${pph22Row}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
+  wsPl.getCell(plR, 1).value = lang === 'en' ? 'Tax Credit - Art. 23' : 'Kredit Pajak - PPh Pasal 23'; wsPl.getCell(plR, 5).value = { formula: `-WP!${afterColLet}${pph23Row}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
+  wsPl.getCell(plR, 1).value = lang === 'en' ? 'Tax Credit - Art. 25' : 'Kredit Pajak - PPh Pasal 25'; wsPl.getCell(plR, 5).value = { formula: `-WP!${afterColLet}${pph25Row}` }; wsPl.getCell(plR++, 5).numFmt = ACCT_FMT;
+  wsPl.getCell(plR, 1).value = lang === 'en' ? 'Income Tax Underpayment / (Overpayment)' : 'PPh Kurang Bayar / (Lebih Bayar)'; wsPl.getCell(plR, 5).value = { formula: `SUM(E${plR - 4}:E${plR - 1})` }; wsPl.getCell(plR, 5).numFmt = ACCT_FMT;
   plR += 2;
   const plTie = plR;
   wsPl.getCell(plTie, 1).value = 'Tie-Out Check (PL Fiskal - WP Neto Fiskal)'; wsPl.getCell(plTie, 1).font = FONT_TOTAL;
