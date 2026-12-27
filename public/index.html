@@ -759,16 +759,16 @@
   </div>
 
   <script type="module">
-    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js';
+    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js?v=20261227-1';
     import {
       PENGGOLONGAN_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
       consolidateGlRowsClient, parsePriorYearReferenceClient, computeFixedAssetsClient,
       computeTrialBalanceClient, computeWorkingPaperClient, computeFinancialStatementsClient,
       parseFaWorkbookClient, parseTbWorkbookClient, inspectTbWorkbookClient, parseTbSheetClient,
-    } from './js/pipelineEngine.js';
-    import { exportPipelineExcelClient } from './js/pipelineExcel.js';
-    import { parseSptMasaPdfClient } from './js/sptMasaParser.js';
-    import { exportSptMasaExcelClient } from './js/sptMasaExcel.js';
+    } from './js/pipelineEngine.js?v=20261227-1';
+    import { exportPipelineExcelClient } from './js/pipelineExcel.js?v=20261227-1';
+    import { parseSptMasaPdfClient } from './js/sptMasaParser.js?v=20261227-1';
+    import { exportSptMasaExcelClient } from './js/sptMasaExcel.js?v=20261227-1';
 
     // ====== FORMATTERS & HELPERS ======
     const fmtNum = (n) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(Number(n || 0)));
