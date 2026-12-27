@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pajak AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400&family=Geist:wght@300;400&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -15,189 +18,321 @@
   </script>
   <style>
     :root {
-      --bg: #0B0F14;
-      --surface: #131922;
-      --surface-2: #1A222E;
-      --border: #243040;
-      --text: #F1F5F9;
-      --muted: #8B98A8;
-      --primary: #10B981;
-      --primary-hover: #059669;
-      --primary-soft: rgba(16, 185, 129, 0.14);
-      --success-bg: rgba(16, 185, 129, 0.12);
-      --success-border: rgba(16, 185, 129, 0.35);
-      --success-text: #34D399;
-      --warn-bg: rgba(245, 158, 11, 0.12);
-      --warn-border: rgba(245, 158, 11, 0.35);
-      --warn-text: #FBBF24;
-      --err-bg: rgba(239, 68, 68, 0.12);
-      --err-border: rgba(239, 68, 68, 0.35);
-      --err-text: #F87171;
-      --info-bg: rgba(59, 130, 246, 0.12);
-      --info-border: rgba(59, 130, 246, 0.35);
-      --info-text: #60A5FA;
-      --radius: 12px;
+      --bg: #050608;
+      --bg-elev: #0B0D12;
+      --surface: rgba(255, 255, 255, 0.03);
+      --surface-2: rgba(255, 255, 255, 0.055);
+      --surface-solid: #10131A;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.2);
+      --text: #F5F7FA;
+      --text-soft: #C4CBD8;
+      --muted: #6E778A;
+      --accent: #3B82F6;
+      --accent-glow: rgba(59, 130, 246, 0.28);
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-2: #6366F1;
+      --teal-soft: rgba(45, 212, 191, 0.12);
+      --success-bg: rgba(52, 211, 153, 0.1);
+      --success-border: rgba(52, 211, 153, 0.3);
+      --success-text: #6EE7B7;
+      --warn-bg: rgba(251, 191, 36, 0.1);
+      --warn-border: rgba(251, 191, 36, 0.3);
+      --warn-text: #FCD34D;
+      --err-bg: rgba(248, 113, 113, 0.1);
+      --err-border: rgba(248, 113, 113, 0.3);
+      --err-text: #FCA5A5;
+      --info-bg: rgba(96, 165, 250, 0.1);
+      --info-border: rgba(96, 165, 250, 0.3);
+      --info-text: #93C5FD;
+      --radius: 14px;
     }
 
-    * { box-sizing: border-box; }
+    /* STRICT ZERO-BOLD POLICY ACROSS ENTIRE APP */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      font-weight: 400 !important;
+    }
+    strong, b, h1, h2, h3, h4, th, label, button, .badge, .metric-value, .total-row td {
+      font-weight: 400 !important;
+    }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
-      background: var(--bg);
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(600px circle at 50% 0%, rgba(59, 130, 246, 0.08), transparent 65%),
+        radial-gradient(500px circle at 85% 90%, rgba(99, 102, 241, 0.06), transparent 65%);
+      background-attachment: fixed;
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
-    .container { max-width: 1260px; margin: 0 auto; padding: 20px 20px 56px; }
 
-    /* ====== HOME 3-ICON LAUNCHER ====== */
+    .container { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; }
+
+    /* ============================================================
+       HOME SCREEN: PLAYSTATION LEFT D-PAD (PURE ICONS, ZERO TEXT)
+       ============================================================ */
     .home-launcher {
-      min-height: 88vh;
+      min-height: 100vh;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 36px;
+      position: relative;
+      overflow: hidden;
       padding: 24px;
     }
-    .home-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 1.25rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      color: var(--text);
-      opacity: 0.92;
+    .home-launcher::before {
+      content: "";
+      position: absolute;
+      width: 440px;
+      height: 440px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, rgba(99, 102, 241, 0.07) 40%, rgba(45, 212, 191, 0.03) 65%, transparent 75%);
+      filter: blur(28px);
+      pointer-events: none;
     }
-    .home-brand-dot {
-      width: 10px; height: 10px; border-radius: 999px;
-      background: var(--primary);
-      box-shadow: 0 0 14px rgba(16, 185, 129, 0.7);
-    }
-    .launcher-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(170px, 210px));
-      gap: 20px;
-    }
-    @media (max-width: 680px) {
-      .launcher-grid { grid-template-columns: 1fr; width: 100%; max-width: 260px; }
-    }
-    .launcher-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 34px 20px 26px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-      cursor: pointer;
-      color: var(--text);
-      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
-    }
-    .launcher-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--primary);
-      background: var(--surface-2);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(16, 185, 129, 0.25);
-    }
-    .launcher-icon {
-      width: 56px; height: 56px; border-radius: 14px;
-      background: var(--primary-soft);
-      color: var(--primary);
-      display: grid; place-items: center;
-    }
-    .launcher-icon svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .launcher-label { font-size: 0.96rem; font-weight: 600; letter-spacing: -0.01em; }
 
-    /* ====== MINIMAL WORKSPACE TOPBAR ====== */
+    .ps-dpad-dish {
+      position: relative;
+      width: 316px;
+      height: 316px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 62%, rgba(0, 0, 0, 0.45) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        inset 0 -18px 36px rgba(0, 0, 0, 0.5);
+      display: grid;
+      place-items: center;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    /* Subtle center dimple like DualSense D-pad pivot */
+    .ps-dpad-center {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.65));
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Sculpted PlayStation D-pad directional key */
+    .dpad-btn {
+      position: absolute;
+      border: none;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      color: var(--text-soft);
+      text-decoration: none;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, filter 0.2s ease;
+      outline: none;
+      z-index: 3;
+    }
+    .dpad-btn .dpad-shape {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .dpad-btn .dpad-shape path {
+      fill: rgba(18, 21, 30, 0.92);
+      stroke: rgba(255, 255, 255, 0.11);
+      stroke-width: 1.2;
+      transition: fill 0.22s ease, stroke 0.22s ease;
+    }
+    .dpad-btn .dpad-glyph {
+      position: relative;
+      z-index: 2;
+      width: 23px;
+      height: 23px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.2s ease, stroke 0.2s ease;
+    }
+
+    /* Exact PlayStation 4-way positioning */
+    .dpad-up {
+      top: 22px; left: 50%;
+      width: 82px; height: 112px;
+      transform: translateX(-50%);
+    }
+    .dpad-up .dpad-glyph { transform: translateY(-10px); }
+    .dpad-up:hover { transform: translateX(-50%) translateY(-4px); }
+    .dpad-up:active { transform: translateX(-50%) scale(0.95); }
+
+    .dpad-down {
+      bottom: 22px; left: 50%;
+      width: 82px; height: 112px;
+      transform: translateX(-50%);
+    }
+    .dpad-down .dpad-glyph { transform: translateY(10px); }
+    .dpad-down:hover { transform: translateX(-50%) translateY(4px); }
+    .dpad-down:active { transform: translateX(-50%) scale(0.95); }
+
+    .dpad-left {
+      left: 22px; top: 50%;
+      width: 112px; height: 82px;
+      transform: translateY(-50%);
+    }
+    .dpad-left .dpad-glyph { transform: translateX(-10px); }
+    .dpad-left:hover { transform: translateY(-50%) translateX(-4px); }
+    .dpad-left:active { transform: translateY(-50%) scale(0.95); }
+
+    .dpad-right {
+      right: 22px; top: 50%;
+      width: 112px; height: 82px;
+      transform: translateY(-50%);
+    }
+    .dpad-right .dpad-glyph { transform: translateX(10px); }
+    .dpad-right:hover { transform: translateY(-50%) translateX(4px); }
+    .dpad-right:active { transform: translateY(-50%) scale(0.95); }
+
+    /* Hover glow in Muse.ai blue/indigo spectrum */
+    .dpad-btn:hover, .dpad-btn:focus-visible {
+      color: #FFFFFF;
+      filter: drop-shadow(0 0 18px rgba(59, 130, 246, 0.36));
+    }
+    .dpad-btn:hover .dpad-shape path, .dpad-btn:focus-visible .dpad-shape path {
+      fill: rgba(34, 48, 78, 0.95);
+      stroke: rgba(96, 165, 250, 0.72);
+    }
+    .dpad-down:hover, .dpad-down:focus-visible {
+      filter: drop-shadow(0 0 18px rgba(45, 212, 191, 0.32));
+    }
+    .dpad-down:hover .dpad-shape path, .dpad-down:focus-visible .dpad-shape path {
+      fill: rgba(20, 48, 56, 0.95);
+      stroke: rgba(45, 212, 191, 0.7);
+    }
+
+    @media (max-width: 420px) {
+      .ps-dpad-dish { transform: scale(0.86); }
+    }
+
+    /* ============================================================
+       WORKSPACE TOPBAR (PURE ICON MINIMALISM, NO WORDMARK)
+       ============================================================ */
     .topbar {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 18px; padding-bottom: 14px;
+      gap: 12px; margin-bottom: 22px; padding-bottom: 14px;
       border-bottom: 1px solid var(--border);
     }
     .topbar-left { display: flex; align-items: center; gap: 10px; }
     .icon-btn {
       width: 38px; height: 38px; border-radius: 10px;
       background: var(--surface); border: 1px solid var(--border);
-      color: var(--text); display: grid; place-items: center; cursor: pointer;
-      transition: 0.15s;
+      color: var(--text-soft); display: grid; place-items: center;
+      cursor: pointer; text-decoration: none; transition: 0.16s ease;
     }
-    .icon-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--surface-2); }
-    .icon-btn svg, .btn svg, .mode-tab svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-    .brand-mini { font-size: 0.98rem; font-weight: 700; letter-spacing: 0.02em; }
+    .icon-btn:hover { border-color: var(--border-hover); color: #fff; background: var(--surface-2); }
+    .icon-btn svg, .btn svg, .mode-tab svg {
+      width: 16px; height: 16px; stroke: currentColor; fill: none;
+      stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
+    }
 
     .mode-tabs {
       display: inline-flex; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 3px; gap: 3px;
+      border-radius: 11px; padding: 3px; gap: 3px;
     }
     .mode-tab {
-      display: inline-flex; align-items: center; gap: 7px;
-      border: none; background: transparent; padding: 7px 13px; border-radius: 7px;
-      font-size: 0.84rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      border: none; background: transparent; padding: 7px 13px; border-radius: 8px;
+      font-size: 0.82rem; color: var(--muted); cursor: pointer; text-decoration: none;
+      transition: 0.16s ease;
     }
-    .mode-tab:hover { color: var(--text); }
-    .mode-tab.active { background: var(--primary-soft); color: var(--primary); }
+    .mode-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+    .mode-tab.active { background: var(--accent-soft); color: #93C5FD; }
 
-    h2 { font-size: 1rem; margin: 0 0 12px; font-weight: 600; }
-    h3 { font-size: 0.9rem; margin: 0 0 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    h2 { font-size: 1rem; margin: 0 0 14px; color: var(--text); letter-spacing: -0.01em; }
+    h3 { font-size: 0.78rem; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 
     /* ====== STEPPER ====== */
     .stepper {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px;
     }
     @media (max-width: 720px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
     .step-btn {
       display: flex; align-items: center; gap: 10px; text-align: left;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 9px 12px; cursor: pointer; transition: 0.15s; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+      padding: 9px 12px; cursor: pointer; transition: 0.16s ease; color: var(--text-soft);
     }
-    .step-btn:hover { border-color: #36475E; }
-    .step-btn.active { border-color: var(--primary); background: var(--primary-soft); }
-    .step-btn.done { border-color: rgba(16, 185, 129, 0.45); }
+    .step-btn:hover { border-color: var(--border-hover); color: var(--text); }
+    .step-btn.active { border-color: rgba(59, 130, 246, 0.55); background: var(--accent-soft); color: #fff; }
+    .step-btn.done { border-color: rgba(52, 211, 153, 0.35); }
     .step-num {
       width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
-      font-size: 0.78rem; font-weight: 700; background: var(--surface-2); color: var(--muted); flex-shrink: 0;
+      font-size: 0.76rem; background: rgba(255,255,255,0.06); color: var(--muted); flex-shrink: 0;
     }
-    .step-btn.active .step-num, .step-btn.done .step-num { background: var(--primary); color: #04130C; }
-    .step-title { font-size: 0.84rem; font-weight: 600; }
+    .step-btn.active .step-num { background: var(--accent); color: #fff; }
+    .step-btn.done .step-num { background: rgba(52, 211, 153, 0.22); color: var(--success-text); }
+    .step-title { font-size: 0.84rem; }
 
+    /* ====== CARDS & SURFACES ====== */
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 16px 18px; margin-bottom: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     }
     .sub-box {
-      padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border); border-radius: 11px;
     }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     @media (max-width: 820px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
 
-    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.02em; }
     input[type="text"], input[type="number"], input[type="date"], select {
-      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-      font-size: 0.86rem; color: var(--text); background: #0D1219;
+      width: 100%; padding: 8px 11px; border: 1px solid var(--border); border-radius: 9px;
+      font-family: inherit; font-size: 0.85rem; color: var(--text); background: rgba(8, 10, 15, 0.85);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
-    input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
+    input:focus, select:focus {
+      outline: none; border-color: rgba(59, 130, 246, 0.65);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    }
+    input:disabled, select:disabled { opacity: 0.4; cursor: not-allowed; }
     .hint { margin-top: 4px; font-size: 0.75rem; color: var(--muted); }
 
     .dropzone {
-      border: 1.5px dashed #334358; border-radius: var(--radius); padding: 26px 18px;
-      text-align: center; background: #0E141C; cursor: pointer; transition: 0.15s;
+      border: 1px dashed rgba(255, 255, 255, 0.16); border-radius: var(--radius);
+      padding: 28px 18px; text-align: center; background: rgba(255, 255, 255, 0.015);
+      cursor: pointer; transition: 0.18s ease;
       display: flex; flex-direction: column; align-items: center; gap: 8px;
     }
-    .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: var(--primary-soft); }
-    .dropzone svg { width: 26px; height: 26px; stroke: var(--primary); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .dropzone-title { font-weight: 600; font-size: 0.9rem; }
-    .dropzone-sub { font-size: 0.76rem; color: var(--muted); }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: rgba(59, 130, 246, 0.6); background: var(--accent-soft);
+    }
+    .dropzone svg {
+      width: 24px; height: 24px; stroke: #93C5FD; fill: none;
+      stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .dropzone-title { font-size: 0.88rem; color: var(--text); }
+    .dropzone-sub { font-size: 0.75rem; color: var(--muted); }
 
     .file-list { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
     .file-chip {
       display: inline-flex; align-items: center; gap: 8px; background: var(--surface-2);
-      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.78rem;
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.78rem; color: var(--text-soft);
     }
     .file-chip button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
     .file-chip button:hover { color: var(--err-text); }
@@ -205,49 +340,57 @@
     .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.84rem;
-      font-weight: 600; cursor: pointer; transition: 0.15s; white-space: nowrap;
+      border: 1px solid transparent; border-radius: 9px; padding: 8px 15px;
+      font-family: inherit; font-size: 0.83rem; cursor: pointer; transition: 0.16s ease; white-space: nowrap;
     }
     .btn-sm { padding: 5px 10px; font-size: 0.76rem; }
-    .btn-primary, .btn-success { background: var(--primary); color: #04130C; }
-    .btn-primary:hover:not(:disabled), .btn-success:hover:not(:disabled) { background: var(--primary-hover); color: #fff; }
-    .btn-primary:disabled, .btn-success:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { border-color: #3A4B63; background: #212B3A; }
+    .btn-primary, .btn-success {
+      background: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
+      color: #FFFFFF;
+      box-shadow: 0 4px 16px rgba(59, 130, 246, 0.22);
+    }
+    .btn-primary:hover:not(:disabled), .btn-success:hover:not(:disabled) {
+      filter: brightness(1.1);
+      box-shadow: 0 6px 22px rgba(59, 130, 246, 0.34);
+    }
+    .btn-primary:disabled, .btn-success:disabled { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
+    .btn-secondary { background: var(--surface-2); color: var(--text-soft); border-color: var(--border); }
+    .btn-secondary:hover { border-color: var(--border-hover); color: #fff; background: rgba(255,255,255,0.08); }
 
-    .alert { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.83rem; border: 1px solid transparent; }
+    .alert { border-radius: 11px; padding: 11px 14px; margin-bottom: 12px; font-size: 0.82rem; border: 1px solid transparent; }
     .alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
     .alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
     .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
     .alert-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
 
     .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-    .metric-label { font-size: 0.74rem; color: var(--muted); margin-bottom: 3px; }
-    .metric-value { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .metric-label { font-size: 0.73rem; color: var(--muted); margin-bottom: 4px; }
+    .metric-value { font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.14rem; font-weight: 300 !important; color: #FFFFFF; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; max-height: 460px; overflow-y: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: var(--surface); }
-    th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { background: #0E141C; font-weight: 600; color: var(--muted); white-space: nowrap; position: sticky; top: 0; z-index: 2; }
-    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 11px; max-height: 460px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: transparent; }
+    th, td { padding: 8px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; color: var(--text-soft); }
+    th { background: #0C0E14; color: var(--muted); white-space: nowrap; position: sticky; top: 0; z-index: 2; font-size: 0.76rem; letter-spacing: 0.03em; }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); color: var(--text); }
     tr:last-child td { border-bottom: none; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .total-row td { font-weight: 700; background: #17202D !important; border-top: 1.5px solid #334358; }
+    .num, input[type="number"] { font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .num { text-align: right; white-space: nowrap; }
+    .total-row td { color: #FFFFFF; background: rgba(59, 130, 246, 0.07) !important; border-top: 1px solid rgba(255, 255, 255, 0.16); }
 
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; white-space: nowrap; }
     .badge-ok { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-border); }
     .badge-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
     .badge-err { background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-border); }
 
     .step-nav {
       display: flex; justify-content: space-between; align-items: center;
-      margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+      margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
     }
-    .inline-input { padding: 4px 7px !important; font-size: 0.81rem !important; min-width: 90px; }
-    .row-unmapped td { background: rgba(245, 158, 11, 0.06); }
+    .inline-input { padding: 5px 8px !important; font-size: 0.81rem !important; min-width: 90px; }
+    .row-unmapped td { background: rgba(251, 191, 36, 0.05); }
 
-    /* ====== CUSTOM SEARCHABLE COMBOBOX (TB & WP) ====== */
+    /* ====== CUSTOM SEARCHABLE COMBOBOX ====== */
     .combo-wrap { position: relative; display: inline-flex; align-items: center; width: 225px; }
     .combo-input { padding-right: 26px !important; width: 100% !important; }
     .combo-input.unmapped { border-color: var(--warn-border) !important; }
@@ -256,33 +399,34 @@
       border: none; background: transparent; color: var(--muted); cursor: pointer;
       padding: 2px 4px; font-size: 0.7rem; line-height: 1;
     }
-    .combo-btn:hover { color: var(--primary); }
+    .combo-btn:hover { color: #93C5FD; }
     .combo-menu {
       position: fixed; z-index: 9999; min-width: 240px; max-width: 320px; max-height: 260px;
-      overflow-y: auto; background: #161E2B; border: 1px solid #334358; border-radius: 8px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6); padding: 4px;
+      overflow-y: auto; background: #10131C; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72); padding: 4px;
+      backdrop-filter: blur(16px);
     }
     .combo-item {
-      padding: 6px 9px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; color: var(--text);
+      padding: 7px 10px; border-radius: 7px; font-size: 0.8rem; cursor: pointer; color: var(--text-soft);
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
-    .combo-item:hover, .combo-item.active { background: var(--primary-soft); color: var(--primary); }
-    .combo-custom { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 6px; color: var(--primary); font-weight: 600; }
+    .combo-item:hover, .combo-item.active { background: var(--accent-soft); color: #fff; }
+    .combo-custom { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 7px; color: #93C5FD; }
 
-    /* ====== CONTEXTUAL TOAST (ONLY ON ERROR / INVALID ACTION) ====== */
+    /* ====== CONTEXTUAL TOAST ====== */
     .toast-box {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      z-index: 10000; background: #1D2634; color: var(--text);
-      border: 1px solid var(--warn-border); border-radius: 10px;
-      padding: 10px 18px; font-size: 0.84rem; font-weight: 500;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-      display: flex; align-items: center; gap: 10px;
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      z-index: 10000; background: rgba(16, 19, 28, 0.94); color: var(--text);
+      border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 999px;
+      padding: 9px 18px; font-size: 0.82rem;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(14px);
     }
 
     .hidden { display: none !important; }
     .spinner {
-      width: 14px; height: 14px; border: 2px solid rgba(4, 19, 12, 0.35);
-      border-top-color: #04130C; border-radius: 50%; animation: spin 0.7s linear infinite;
+      width: 14px; height: 14px; border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
@@ -294,29 +438,60 @@
   <div id="comboMenu" class="combo-menu hidden"></div>
 
   <!-- ========================================================= -->
-  <!-- HOME SCREEN: 3 MINIMALIST ICONS                           -->
+  <!-- HOME SCREEN: PLAYSTATION LEFT D-PAD (PURE ICONS)          -->
   <!-- ========================================================= -->
   <div id="homeLauncher" class="home-launcher">
-    <div class="home-brand"><span class="home-brand-dot"></span><span>PAJAK AI</span></div>
-    <div class="launcher-grid">
-      <button id="launchRkBtn" class="launcher-card" type="button">
-        <div class="launcher-icon">
-          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="7" y1="15" x2="11" y2="15"/></svg>
-        </div>
-        <span class="launcher-label">Rekening Koran</span>
+    <div class="ps-dpad-dish" role="navigation" aria-label="Menu">
+      <div class="ps-dpad-center"></div>
+
+      <!-- UP: Rekening Koran -->
+      <button id="launchRkBtn" class="dpad-btn dpad-up" type="button" title="Rekening Koran" aria-label="Rekening Koran">
+        <svg class="dpad-shape" viewBox="0 0 82 112" preserveAspectRatio="none">
+          <path d="M16,2 H66 Q80,2 80,16 V74 Q80,82 74,87 L47,108 Q41,112 35,108 L8,87 Q2,82 2,74 V16 Q2,2 16,2 Z" />
+        </svg>
+        <svg class="dpad-glyph" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+          <line x1="3" y1="10" x2="21" y2="10"/>
+          <line x1="7" y1="15" x2="11" y2="15"/>
+        </svg>
       </button>
-      <button id="launchPipeBtn" class="launcher-card" type="button">
-        <div class="launcher-icon">
-          <svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-7"/></svg>
-        </div>
-        <span class="launcher-label">Laporan Keuangan</span>
+
+      <!-- LEFT: Laporan Keuangan (FS Pipeline) -->
+      <button id="launchPipeBtn" class="dpad-btn dpad-left" type="button" title="Laporan Keuangan" aria-label="Laporan Keuangan">
+        <svg class="dpad-shape" viewBox="0 0 112 82" preserveAspectRatio="none">
+          <path d="M2,16 V66 Q2,80 16,80 H74 Q82,80 87,74 L108,47 Q112,41 108,35 L87,8 Q82,2 74,2 H16 Q2,2 2,16 Z" />
+        </svg>
+        <svg class="dpad-glyph" viewBox="0 0 24 24">
+          <path d="M4 19h16"/>
+          <path d="M7 15v-4"/>
+          <path d="M12 15V7"/>
+          <path d="M17 15v-7"/>
+        </svg>
       </button>
-      <button id="launchSptBtn" class="launcher-card" type="button">
-        <div class="launcher-icon">
-          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        </div>
-        <span class="launcher-label">SPT Masa</span>
+
+      <!-- RIGHT: SPT Masa -->
+      <button id="launchSptBtn" class="dpad-btn dpad-right" type="button" title="SPT Masa" aria-label="SPT Masa">
+        <svg class="dpad-shape" viewBox="0 0 112 82" preserveAspectRatio="none">
+          <path d="M110,16 V66 Q110,80 96,80 H38 Q30,80 25,74 L4,47 Q0,41 4,35 L25,8 Q30,2 38,2 H96 Q110,2 110,16 Z" />
+        </svg>
+        <svg class="dpad-glyph" viewBox="0 0 24 24">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="8" y1="13" x2="16" y2="13"/>
+          <line x1="8" y1="17" x2="13" y2="17"/>
+        </svg>
       </button>
+
+      <!-- DOWN: Credentials / Portfolio Link -->
+      <a id="launchCredBtn" class="dpad-btn dpad-down" href="https://rifqihasperi-21.web.app/" target="_blank" rel="noopener noreferrer" title="rifqihasperi-21.web.app" aria-label="Credentials">
+        <svg class="dpad-shape" viewBox="0 0 82 112" preserveAspectRatio="none">
+          <path d="M16,110 H66 Q80,110 80,96 V38 Q80,30 74,25 L47,4 Q41,0 35,4 L8,25 Q2,30 2,38 V96 Q2,110 16,110 Z" />
+        </svg>
+        <svg class="dpad-glyph" viewBox="0 0 24 24">
+          <circle cx="12" cy="8.5" r="3.5"/>
+          <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>
+        </svg>
+      </a>
     </div>
   </div>
 
@@ -326,24 +501,23 @@
   <div id="appShell" class="container hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <button id="homeBtn" class="icon-btn" type="button" title="Home">
+        <button id="homeBtn" class="icon-btn" type="button" title="Home" aria-label="Home">
           <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
         </button>
-        <span class="brand-mini">PAJAK AI</span>
       </div>
       <div class="mode-tabs">
-        <button id="tabRkBtn" class="mode-tab" type="button" title="Rekening Koran">
+        <button id="tabRkBtn" class="mode-tab" type="button" title="Rekening Koran" aria-label="Rekening Koran">
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>RK</span>
         </button>
-        <button id="tabPipeBtn" class="mode-tab" type="button" title="Laporan Keuangan">
+        <button id="tabPipeBtn" class="mode-tab" type="button" title="Laporan Keuangan" aria-label="Laporan Keuangan">
           <svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-7"/></svg>
-          <span>FS</span>
         </button>
-        <button id="tabSptBtn" class="mode-tab" type="button" title="SPT Masa">
+        <button id="tabSptBtn" class="mode-tab" type="button" title="SPT Masa" aria-label="SPT Masa">
           <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>SPT</span>
         </button>
+        <a class="mode-tab" href="https://rifqihasperi-21.web.app/" target="_blank" rel="noopener noreferrer" title="rifqihasperi-21.web.app" aria-label="Credentials">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg>
+        </a>
       </div>
     </header>
 
@@ -408,7 +582,7 @@
           </div>
         </div>
         <details class="card" style="padding:14px 18px;">
-          <summary style="cursor:pointer;font-weight:600;">Pratinjau 10 transaksi pertama per rekening</summary>
+          <summary style="cursor:pointer;font-weight:400;">Pratinjau 10 transaksi pertama per rekening</summary>
           <div class="table-wrap" style="margin-top:12px;">
             <table>
               <thead><tr><th>Bank</th><th>Tanggal</th><th>Uraian</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead>
@@ -585,7 +759,7 @@
             <button id="recalcFaBtn" class="btn btn-primary" type="button">Hitung</button><span id="faImportInfo" class="hint"></span><select id="faSheetPicker" class="hidden" style="width:auto;"></select>
           </div>
           <div class="sub-box">
-            <div style="font-weight:600;font-size:0.84rem;margin-bottom:8px;">Tambah Aset Baru</div>
+            <div style="font-weight:400;font-size:0.84rem;margin-bottom:8px;">Tambah Aset Baru</div>
             <div class="grid-4" style="gap:10px;">
               <div><label>Keterangan Aset</label><input id="newFaKet" type="text" placeholder="Laptop / Kendaraan" /></div>
               <div><label>Tanggal Perolehan</label><input id="newFaDate" type="date" value="2025-03-15" /></div>
@@ -710,7 +884,7 @@
 
         <div id="tbConfirmGate" class="alert alert-warn hidden" style="margin-top:12px;">
           <strong>Konfirmasi Diperlukan:</strong> Terdapat akun tanpa Penggolongan WP atau Saldo Awal / Akhir belum seimbang.
-          <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:500;">
+          <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:400;">
             <input id="tbConfirmCheck" type="checkbox" style="width:auto;" />
             Saya mengerti dan tetap ingin melanjutkan ke Step 4 (Working Paper).
           </label>
@@ -918,7 +1092,7 @@
   </div>
 
   <script type="module">
-    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js?v=20261227-2';
+    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js?v=20261227-4';
     import {
       PENGGOLONGAN_OPTIONS, SPT_CAPTION_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
       consolidateGlRowsClient, parsePriorYearReferenceClient, computeFixedAssetsClient,
@@ -1033,6 +1207,13 @@
     document.getElementById('launchPipeBtn').onclick = () => setMode('pipe');
     document.getElementById('launchSptBtn').onclick = () => setMode('spt');
     document.getElementById('homeBtn').onclick = showHome;
+    document.addEventListener('keydown', (e) => {
+      if (homeLauncher.classList.contains('hidden')) return;
+      if (e.key === 'ArrowUp') { e.preventDefault(); setMode('rk'); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); setMode('pipe'); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setMode('spt'); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); window.open('https://rifqihasperi-21.web.app/', '_blank', 'noopener'); }
+    });
     tabRkBtn.onclick = () => setMode('rk');
     tabPipeBtn.onclick = () => setMode('pipe');
     tabSptBtn.onclick = () => setMode('spt');
