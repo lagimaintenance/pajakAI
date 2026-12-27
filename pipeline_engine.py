@@ -848,45 +848,215 @@ def parse_tb_workbook(file_bytes: bytes) -> Dict[str, Dict[str, Any]]:
     return overrides
 
 
+def parse_prior_year_reference(file_bytes: bytes, mode: str = 'B') -> Dict[str, Any]:
+    """Parse prior-year TB (Mode B) or full prior-year TB + WP workbook (Mode C).
+
+    Performs exact Saldo Awal rollover for BS accounts, sets PL Saldo Awal = 0,
+    rolls prior-year Laba Berjalan (or net PL) into Laba Ditahan, and verifies
+    Sum(Saldo Awal) == 0.
+    """
+    wb = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
+    prior_tb: Dict[str, Dict[str, Any]] = {}
+    prior_wp_years: List[str] = []
+    prior_wp_rows: List[Dict[str, Any]] = []
+    rolled_laba_berjalan = 0.0
+
+    try:
+        # 1. Parse TB sheet (Mode B & Mode C)
+        tb_sheet_name = next((s for s in wb.sheetnames if s.strip().lower() == 'tb'), None)
+        if not tb_sheet_name:
+            tb_sheet_name = next((s for s in wb.sheetnames if 'tb' in s.lower() or 'trial' in s.lower()), wb.sheetnames[0])
+        ws_tb = wb[tb_sheet_name]
+        sample = list(ws_tb.iter_rows(min_row=1, max_row=15, max_col=20, values_only=True))
+        hdr_idx = -1
+        col_map: Dict[str, int] = {}
+        for idx, row in enumerate(sample):
+            for c_idx, cell in enumerate(row):
+                if cell is None:
+                    continue
+                t = ' '.join(str(cell).strip().lower().split())
+                if t in ('kode akun', 'kode', 'account code', 'no akun'):
+                    col_map['kode_akun'] = c_idx
+                elif t in ('nama akun', 'account name', 'nama perkiraan'):
+                    col_map['nama_akun'] = c_idx
+                elif t in ('fs', 'bs/pl', 'fs (bs/pl)'):
+                    col_map['fs'] = c_idx
+                elif t in ('saldo akhir after aje', 'saldo akhir', 'ending balance', 'after aje'):
+                    col_map['saldo_akhir'] = c_idx
+                elif t in ('saldo akhir before aje',) and 'saldo_akhir' not in col_map:
+                    col_map['saldo_akhir'] = c_idx
+                elif t in ('penggolongan', 'mapping', 'wp mapping'):
+                    col_map['penggolongan'] = c_idx
+            if 'kode_akun' in col_map:
+                hdr_idx = idx
+                break
+
+        if hdr_idx >= 0:
+            raw_tb_items: List[Dict[str, Any]] = []
+            for row in ws_tb.iter_rows(min_row=hdr_idx + 2, max_col=20, values_only=True):
+                if not row:
+                    continue
+                kode = str(row[col_map['kode_akun']] or '').strip()
+                if not kode or kode.lower().startswith(('total', 'jumlah')):
+                    continue
+                nama = str(row[col_map['nama_akun']] or '').strip() if 'nama_akun' in col_map and col_map['nama_akun'] < len(row) else ''
+                fs = str(row[col_map['fs']] or '').strip().upper() if 'fs' in col_map and col_map['fs'] < len(row) else ''
+                if fs not in ('BS', 'PL'):
+                    fs = infer_fs_type(kode, nama)
+                saldo_akhir = _to_float(row[col_map['saldo_akhir']] if 'saldo_akhir' in col_map and col_map['saldo_akhir'] < len(row) else 0)
+                pengg = str(row[col_map['penggolongan']] or '').strip() if 'penggolongan' in col_map and col_map['penggolongan'] < len(row) else ''
+                if not pengg:
+                    pengg = infer_penggolongan(kode, nama)
+                raw_tb_items.append({
+                    'kode_akun': kode,
+                    'nama_akun': nama,
+                    'fs': fs,
+                    'prior_saldo_akhir': saldo_akhir,
+                    'penggolongan': pengg,
+                })
+
+            # Rollover Laba Berjalan (or unclosed PL net) into Laba Ditahan
+            laba_berjalan_codes = [
+                it['kode_akun'] for it in raw_tb_items
+                if it['fs'] == 'BS' and (
+                    it['penggolongan'].lower() == 'laba berjalan'
+                    or 'tahun berjalan' in it['nama_akun'].lower()
+                    or 'laba berjalan' in it['nama_akun'].lower()
+                )
+            ]
+            laba_ditahan_code = next((
+                it['kode_akun'] for it in raw_tb_items
+                if it['fs'] == 'BS' and (
+                    it['penggolongan'].lower() == 'laba ditahan'
+                    or 'ditahan' in it['nama_akun'].lower()
+                )
+            ), None)
+
+            pl_net = sum(it['prior_saldo_akhir'] for it in raw_tb_items if it['fs'] == 'PL')
+            lb_val = sum(it['prior_saldo_akhir'] for it in raw_tb_items if it['kode_akun'] in laba_berjalan_codes)
+            rolled_laba_berjalan = round(lb_val if abs(lb_val) > 0.001 else pl_net, 2)
+
+            for it in raw_tb_items:
+                kode = it['kode_akun']
+                if it['fs'] == 'PL':
+                    awal = 0.0
+                elif kode in laba_berjalan_codes:
+                    awal = 0.0
+                elif laba_ditahan_code and kode == laba_ditahan_code:
+                    awal = round(it['prior_saldo_akhir'] + rolled_laba_berjalan, 2)
+                else:
+                    awal = round(it['prior_saldo_akhir'], 2)
+
+                prior_tb[kode] = {
+                    'kode_akun': kode,
+                    'nama_akun': it['nama_akun'],
+                    'fs': it['fs'],
+                    'saldo_awal': awal,
+                    'prior_saldo_akhir': round(it['prior_saldo_akhir'], 2),
+                    'aje': 0.0,
+                    'penggolongan': it['penggolongan'],
+                }
+
+        # 2. Parse WP sheet (Mode C only)
+        if mode == 'C':
+            wp_sheet_name = next((s for s in wb.sheetnames if s.strip().lower() == 'wp'), None)
+            if not wp_sheet_name:
+                wp_sheet_name = next((s for s in wb.sheetnames if 'wp' in s.lower() or 'working' in s.lower()), None)
+            if wp_sheet_name:
+                ws_wp = wb[wp_sheet_name]
+                wp_sample = list(ws_wp.iter_rows(min_row=1, max_row=10, max_col=20, values_only=True))
+                year_cols: List[Tuple[int, str]] = []
+                spt_col = -1
+                for r_i, row in enumerate(wp_sample):
+                    for c_i, cell in enumerate(row):
+                        if cell is None:
+                            continue
+                        s = str(cell).strip()
+                        if s.lower() == 'penggolongan spt':
+                            spt_col = c_i
+                        if re.match(r'^20\d{2}(?:\s*\([AC]\))?$', s, re.IGNORECASE):
+                            year_cols.append((c_i, s))
+                    if year_cols:
+                        wp_hdr_row = r_i
+                        break
+                prior_wp_years = [lbl for _, lbl in year_cols]
+                if year_cols:
+                    for row in ws_wp.iter_rows(min_row=wp_hdr_row + 2, max_col=20, values_only=True):
+                        desc = str(row[0] or '').strip() if len(row) > 0 else ''
+                        if not desc:
+                            continue
+                        spt_val = str(row[spt_col] or '').strip() if 0 <= spt_col < len(row) else ''
+                        hist_vals = [round(_to_float(row[c_i] if c_i < len(row) else 0), 2) for c_i, _ in year_cols]
+                        prior_wp_rows.append({
+                            'description': desc,
+                            'penggolongan_spt': spt_val,
+                            'hist_values': hist_vals,
+                        })
+    finally:
+        wb.close()
+
+    sum_awal = round(sum(v['saldo_awal'] for v in prior_tb.values()), 2)
+    return {
+        'mode': mode,
+        'prior_tb_accounts': prior_tb,
+        'prior_wp_years': prior_wp_years,
+        'prior_wp_rows': prior_wp_rows,
+        'rollover_summary': {
+            'account_count': len(prior_tb),
+            'rolled_laba_berjalan': rolled_laba_berjalan,
+            'sum_saldo_awal': sum_awal,
+            'balanced': abs(sum_awal) < 1.0,
+        },
+    }
+
+
 def compute_trial_balance(
     gl_rows: List[Dict[str, Any]],
     account_overrides: Optional[Dict[str, Dict[str, Any]]] = None,
+    prior_tb_accounts: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     overrides = account_overrides or {}
+    prior_tb = prior_tb_accounts or {}
     agg: Dict[str, Dict[str, Any]] = {}
+    name_counts: Dict[str, Dict[str, int]] = {}
 
     for r in gl_rows:
         kode = str(r.get('kode_akun') or '').strip()
         if not kode:
             continue
+        raw_nama = str(r.get('nama_akun') or '').strip()
+        if raw_nama:
+            nc = name_counts.setdefault(kode, {})
+            nc[raw_nama] = nc.get(raw_nama, 0) + 1
+
         item = agg.setdefault(kode, {
             'kode_akun': kode,
-            'nama_akun': str(r.get('nama_akun') or '').strip(),
-            'fs': str(r.get('fs') or '').strip() or infer_fs_type(kode, str(r.get('nama_akun') or '')),
+            'nama_akun': raw_nama,
+            'fs': str(r.get('fs') or '').strip() or infer_fs_type(kode, raw_nama),
             'debit': 0.0,
             'kredit': 0.0,
             'nde_c': 0.0,
             'nde_a': 0.0,
         })
-        if not item['nama_akun'] and r.get('nama_akun'):
-            item['nama_akun'] = str(r.get('nama_akun')).strip()
         item['debit'] = round(item['debit'] + _to_float(r.get('debet')), 2)
         item['kredit'] = round(item['kredit'] + _to_float(r.get('kredit')), 2)
         item['nde_c'] = round(item['nde_c'] + _to_float(r.get('nde_c')), 2)
         item['nde_a'] = round(item['nde_a'] + _to_float(r.get('nde_a')), 2)
 
-    # Include accounts from overrides (e.g., prior-year accounts with Saldo Awal but 0 GL movement)
-    for kode, ov in overrides.items():
-        if kode not in agg:
-            agg[kode] = {
-                'kode_akun': kode,
-                'nama_akun': str(ov.get('nama_akun') or '').strip(),
-                'fs': str(ov.get('fs') or '').strip() or infer_fs_type(kode, str(ov.get('nama_akun') or '')),
-                'debit': 0.0,
-                'kredit': 0.0,
-                'nde_c': 0.0,
-                'nde_a': 0.0,
-            }
+    # Include accounts from prior-year TB or manual overrides
+    for src in (prior_tb, overrides):
+        for kode, ov in src.items():
+            k = str(kode).strip()
+            if k and k not in agg:
+                agg[k] = {
+                    'kode_akun': k,
+                    'nama_akun': str(ov.get('nama_akun') or '').strip(),
+                    'fs': str(ov.get('fs') or '').strip() or infer_fs_type(k, str(ov.get('nama_akun') or '')),
+                    'debit': 0.0,
+                    'kredit': 0.0,
+                    'nde_c': 0.0,
+                    'nde_a': 0.0,
+                }
 
     tb_rows: List[Dict[str, Any]] = []
     sum_awal = 0.0
@@ -896,17 +1066,38 @@ def compute_trial_balance(
     sum_aje = 0.0
     sum_after = 0.0
     unmapped: List[str] = []
+    name_conflicts: List[Dict[str, Any]] = []
 
     for kode in sorted(agg.keys()):
         base = agg[kode]
         ov = overrides.get(kode, {})
-        nama = str(ov.get('nama_akun') or base['nama_akun'] or f'Akun {kode}').strip()
-        fs = str(ov.get('fs') or base['fs'] or infer_fs_type(kode, nama)).strip()
+        pr = prior_tb.get(kode, {})
+        gl_names = name_counts.get(kode, {})
+        most_freq_gl_name = max(gl_names.items(), key=lambda kv: kv[1])[0] if gl_names else ''
+
+        if len(gl_names) > 1:
+            name_conflicts.append({
+                'kode_akun': kode,
+                'variants': list(gl_names.keys()),
+            })
+
+        # Priority 1: Prior-year TB Nama Akun (or explicit user override)
+        # Priority 2: Most frequent non-empty Nama Akun in GL
+        nama = str(
+            ov.get('nama_akun')
+            or pr.get('nama_akun')
+            or most_freq_gl_name
+            or base['nama_akun']
+            or f'Akun {kode}'
+        ).strip()
+
+        fs = str(ov.get('fs') or pr.get('fs') or base['fs'] or infer_fs_type(kode, nama)).strip()
         if fs not in ('BS', 'PL'):
             fs = infer_fs_type(kode, nama)
-        saldo_awal = round(_to_float(ov.get('saldo_awal', 0.0)), 2)
+
+        saldo_awal = round(_to_float(ov['saldo_awal'] if 'saldo_awal' in ov else pr.get('saldo_awal', 0.0)), 2)
         aje = round(_to_float(ov.get('aje', 0.0)), 2)
-        penggolongan = str(ov.get('penggolongan') or '').strip() or infer_penggolongan(kode, nama)
+        penggolongan = str(ov.get('penggolongan') or pr.get('penggolongan') or '').strip() or infer_penggolongan(kode, nama)
 
         saldo_before = round(saldo_awal + base['debit'] - base['kredit'], 2)
         saldo_after = round(saldo_before + aje, 2)
@@ -928,6 +1119,8 @@ def compute_trial_balance(
             'penggolongan': penggolongan,
             'nde_c': base['nde_c'],
             'nde_a': base['nde_a'],
+            'has_name_conflict': len(gl_names) > 1,
+            'name_variants': list(gl_names.keys()),
         })
         sum_awal += saldo_awal
         sum_debit += base['debit']
@@ -939,6 +1132,7 @@ def compute_trial_balance(
     return {
         'rows': tb_rows,
         'unmapped_accounts': unmapped,
+        'name_conflicts': name_conflicts,
         'checks': {
             'sum_saldo_awal': round(sum_awal, 2),
             'sum_debit': round(sum_debit, 2),
@@ -977,8 +1171,16 @@ def compute_working_paper(
     prior_year_values: Optional[Dict[str, float]] = None,
     pph_22: float = 0.0,
     pph_25: float = 0.0,
+    prior_mode: str = 'A',
+    prior_wp_years: Optional[List[str]] = None,
+    prior_wp_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     prior = prior_year_values or {}
+    hist_years = list(prior_wp_years or [])
+    hist_map = {
+        str(r.get('description') or '').strip().lower(): r
+        for r in (prior_wp_rows or [])
+    }
 
     # Aggregate TB by Penggolongan
     by_group_before: Dict[str, float] = {}
@@ -1002,14 +1204,18 @@ def compute_working_paper(
         sign = spec['sign']
         b_val = round(sign * by_group_before.get(desc, 0.0), 2)
         a_val = round(sign * by_group_after.get(desc, 0.0), 2)
+        h_row = hist_map.get(desc.lower(), {})
+        spt_caption = str(h_row.get('penggolongan_spt') or '').strip() or spec['spt']
+        h_vals = list(h_row.get('hist_values') or ([0.0] * len(hist_years)))
         lines.append({
             'description': desc,
             'section': sec,
             'sign': sign,
             'prior': round(_to_float(prior.get(desc, 0.0)), 2),
+            'hist_values': h_vals,
             'before_aje': b_val,
             'after_aje': a_val,
-            'penggolongan_spt': spec['spt'],
+            'penggolongan_spt': spt_caption,
         })
         if sec in totals:
             totals[sec]['before'] = round(totals[sec]['before'] + b_val, 2)
@@ -1085,6 +1291,20 @@ def compute_working_paper(
     total_liab_eq_before = round(totals['LIABILITY']['before'] + totals['EQUITY']['before'], 2)
     total_liab_eq_after = round(totals['LIABILITY']['after'] + totals['EQUITY']['after'], 2)
 
+    # Compute vertical-analysis % per line
+    rev_b = totals['REVENUE']['before']
+    rev_a = totals['REVENUE']['after']
+    for l in lines:
+        sec = l['section']
+        if sec in ('ASSET', 'ASSET_FIXED'):
+            db, da = total_assets_before, total_assets_after
+        elif sec in ('LIABILITY', 'EQUITY', 'EQUITY_CURRENT'):
+            db, da = total_liab_eq_before, total_liab_eq_after
+        else:
+            db, da = rev_b, rev_a
+        l['pct_before'] = round((l['before_aje'] / db) * 100.0, 2) if db else 0.0
+        l['pct_after'] = round((l['after_aje'] / da) * 100.0, 2) if da else 0.0
+
     bs_diff_before = round(total_assets_before - total_liab_eq_before, 2)
     bs_diff_after = round(total_assets_after - total_liab_eq_after, 2)
 
@@ -1092,6 +1312,8 @@ def compute_working_paper(
     pph_kurang_lebih = round(pph_after - kredit_pajak, 2)
 
     return {
+        'prior_mode': prior_mode,
+        'hist_years': hist_years,
         'lines': lines,
         'fiscal_lines': fiscal_lines,
         'summary': {

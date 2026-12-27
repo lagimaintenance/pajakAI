@@ -17,6 +17,7 @@ from typing import Any, Dict, List
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment
+from openpyxl.utils import get_column_letter
 
 from excel_styles import (
     ACCT_FMT,
@@ -267,41 +268,77 @@ def build_pipeline_workbook(
     ws_wp['A3'] = '=GL!A3'
     ws_wp['A3'].font = FONT_BOLD
 
-    wp_headers = [
-        'Description', f'{fiscal_year - 2}', '%', f'{fiscal_year - 1}', '%',
-        f'{fiscal_year} (Before AJE)', '%', f'{fiscal_year} (After AJE)', '%',
-        'Note', 'Penggolongan SPT',
-    ]
+    hist_years: List[str] = list(wp_result.get('hist_years') or [])
+    wp_lines_data = {l['description']: l for l in wp_result.get('lines', [])}
+
+    # Build dynamic column layout:
+    # Col 1: Description
+    # For each historical year in hist_years: (Val col, % col)
+    # Then: ({fiscal_year} (C), %) and ({fiscal_year} (A), %)
+    # Then: Note, Penggolongan SPT
+    wp_headers = ['Description']
+    val_col_indices: List[int] = []
+    for hy in hist_years:
+        val_col_indices.append(len(wp_headers) + 1)
+        wp_headers.extend([str(hy), '%'])
+
+    before_col_idx = len(wp_headers) + 1
+    val_col_indices.append(before_col_idx)
+    wp_headers.extend([f'{fiscal_year} (C)', '%'])
+
+    after_col_idx = len(wp_headers) + 1
+    val_col_indices.append(after_col_idx)
+    wp_headers.extend([f'{fiscal_year} (A)', '%'])
+
+    note_col_idx = len(wp_headers) + 1
+    spt_col_idx = len(wp_headers) + 2
+    wp_headers.extend(['Note', 'Penggolongan SPT'])
+
+    before_col_let = get_column_letter(before_col_idx)
+    after_col_let = get_column_letter(after_col_idx)
+    spt_col_let = get_column_letter(spt_col_idx)
+    total_wp_cols = len(wp_headers)
+
     for c_idx, h in enumerate(wp_headers, 1):
         ws_wp.cell(6, c_idx, h)
-    _style_header_row(ws_wp, 6, len(wp_headers))
-    ws_wp.freeze_panes = 'A7'
+    _style_header_row(ws_wp, 6, total_wp_cols)
+    ws_wp.freeze_panes = 'B7'
 
-    prior_map = {l['description']: l.get('prior', 0.0) for l in wp_result.get('lines', [])}
     r_idx = 8
     row_lookup: Dict[str, int] = {}
+
+    def _write_pct_cells(row_num: int, denom_row_ref: str, skip_hist: bool = False) -> None:
+        for idx_c, vc in enumerate(val_col_indices):
+            if skip_hist and idx_c < len(hist_years):
+                continue
+            v_let = get_column_letter(vc)
+            ws_wp.cell(row_num, vc + 1, f'=IFERROR({v_let}{row_num}/{v_let}${denom_row_ref},0)').number_format = PCT_FMT
 
     def _write_wp_line(desc: str, sign: int, spt: str, denom_row_ref: str) -> int:
         nonlocal r_idx
         row_num = r_idx
+        line_info = wp_lines_data.get(desc, {})
+        h_vals = list(line_info.get('hist_values') or ([0.0] * len(hist_years)))
+        spt_val = line_info.get('penggolongan_spt') or spt
+
         ws_wp.cell(row_num, 1, desc).font = FONT_REG
-        ws_wp.cell(row_num, 2, 0).number_format = ACCT_FMT
-        ws_wp.cell(row_num, 3, f'=IFERROR(B{row_num}/B${denom_row_ref},0)').number_format = PCT_FMT
-        ws_wp.cell(row_num, 4, float(prior_map.get(desc, 0.0))).number_format = ACCT_FMT
-        ws_wp.cell(row_num, 5, f'=IFERROR(D{row_num}/D${denom_row_ref},0)').number_format = PCT_FMT
+        for h_i, vc in enumerate(val_col_indices[:len(hist_years)]):
+            val = float(h_vals[h_i]) if h_i < len(h_vals) else 0.0
+            ws_wp.cell(row_num, vc, val).number_format = ACCT_FMT
+
         prefix = '' if sign > 0 else '-'
-        ws_wp.cell(row_num, 6, f'={prefix}SUMIFS(TB!G:G, TB!K:K, WP!A{row_num})').number_format = ACCT_FMT
-        ws_wp.cell(row_num, 7, f'=IFERROR(F{row_num}/F${denom_row_ref},0)').number_format = PCT_FMT
-        ws_wp.cell(row_num, 8, f'={prefix}SUMIFS(TB!I:I, TB!K:K, WP!A{row_num})').number_format = ACCT_FMT
-        ws_wp.cell(row_num, 9, f'=IFERROR(H{row_num}/H${denom_row_ref},0)').number_format = PCT_FMT
-        ws_wp.cell(row_num, 11, spt).font = FONT_REG
-        for c in range(1, 12):
+        ws_wp.cell(row_num, before_col_idx, f'={prefix}SUMIFS(TB!G:G, TB!K:K, WP!A{row_num})').number_format = ACCT_FMT
+        ws_wp.cell(row_num, after_col_idx, f'={prefix}SUMIFS(TB!I:I, TB!K:K, WP!A{row_num})').number_format = ACCT_FMT
+        _write_pct_cells(row_num, denom_row_ref)
+
+        ws_wp.cell(row_num, spt_col_idx, spt_val).font = FONT_REG
+        for c in range(1, total_wp_cols + 1):
             ws_wp.cell(row_num, c).border = BORDER_CELL
         row_lookup[desc] = row_num
         r_idx += 1
         return row_num
 
-    # Assets (rows 8..14 -> total at 15)
+    # Assets
     asset_lines = [l for l in WP_TEMPLATE_LINES if l['section'] in ('ASSET', 'ASSET_FIXED')]
     asset_start = r_idx
     asset_tot_row = asset_start + len(asset_lines)
@@ -310,12 +347,14 @@ def build_pipeline_workbook(
     asset_end = r_idx - 1
 
     ws_wp.cell(asset_tot_row, 1, 'TOTAL ASET').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(asset_tot_row, c_idx, f'=SUM({col_let}{asset_start}:{col_let}{asset_end})')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(asset_tot_row, vc, f'=SUM({col_let}{asset_start}:{col_let}{asset_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
         c.border = BORDER_TOTAL
+    _write_pct_cells(asset_tot_row, str(asset_tot_row))
     r_idx = asset_tot_row + 2
 
     # Liabilities & Equity
@@ -324,13 +363,15 @@ def build_pipeline_workbook(
     liab_tot_row = liab_start + len(liab_eq_lines)
     for l in liab_eq_lines:
         if l['section'] == 'EQUITY_CURRENT':
-            # Will be linked to EBT - PPh later
             row_num = r_idx
+            line_info = wp_lines_data.get(l['desc'], {})
+            h_vals = list(line_info.get('hist_values') or ([0.0] * len(hist_years)))
             ws_wp.cell(row_num, 1, l['desc']).font = FONT_REG
-            ws_wp.cell(row_num, 2, 0).number_format = ACCT_FMT
-            ws_wp.cell(row_num, 4, 0).number_format = ACCT_FMT
-            ws_wp.cell(row_num, 11, l['spt']).font = FONT_REG
-            for c in range(1, 12):
+            for h_i, vc in enumerate(val_col_indices[:len(hist_years)]):
+                ws_wp.cell(row_num, vc, float(h_vals[h_i]) if h_i < len(h_vals) else 0.0).number_format = ACCT_FMT
+            _write_pct_cells(row_num, str(liab_tot_row))
+            ws_wp.cell(row_num, spt_col_idx, line_info.get('penggolongan_spt') or l['spt']).font = FONT_REG
+            for c in range(1, total_wp_cols + 1):
                 ws_wp.cell(row_num, c).border = BORDER_CELL
             row_lookup[l['desc']] = row_num
             r_idx += 1
@@ -339,17 +380,21 @@ def build_pipeline_workbook(
     liab_end = r_idx - 1
 
     ws_wp.cell(liab_tot_row, 1, 'TOTAL LIABILITAS DAN EKUITAS').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(liab_tot_row, c_idx, f'=SUM({col_let}{liab_start}:{col_let}{liab_end})')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(liab_tot_row, vc, f'=SUM({col_let}{liab_start}:{col_let}{liab_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
         c.border = BORDER_TOTAL
+    _write_pct_cells(liab_tot_row, str(liab_tot_row))
+
     r_idx = liab_tot_row + 1
     wp_bs_diff_row = r_idx
     ws_wp.cell(wp_bs_diff_row, 1, 'Selisih Neraca (Aset - Liabilitas & Ekuitas)').font = FONT_BOLD
-    ws_wp.cell(wp_bs_diff_row, 6, f'=F{asset_tot_row}-F{liab_tot_row}').number_format = ACCT_FMT
-    ws_wp.cell(wp_bs_diff_row, 8, f'=H{asset_tot_row}-H{liab_tot_row}').number_format = ACCT_FMT
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        ws_wp.cell(wp_bs_diff_row, vc, f'={col_let}{asset_tot_row}-{col_let}{liab_tot_row}').number_format = ACCT_FMT
     r_idx += 2
 
     # Revenue
@@ -368,11 +413,13 @@ def build_pipeline_workbook(
 
     gross_row = r_idx
     ws_wp.cell(gross_row, 1, 'LABA KOTOR').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(gross_row, c_idx, f'={col_let}{rev_row}-SUM({col_let}{cogs_start}:{col_let}{cogs_end})')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(gross_row, vc, f'={col_let}{rev_row}-SUM({col_let}{cogs_start}:{col_let}{cogs_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
+    _write_pct_cells(gross_row, str(rev_row))
     r_idx += 2
 
     # OPEX
@@ -386,19 +433,23 @@ def build_pipeline_workbook(
 
     opex_tot_row = r_idx
     ws_wp.cell(opex_tot_row, 1, 'TOTAL BEBAN UMUM DAN ADMINISTRASI').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(opex_tot_row, c_idx, f'=SUM({col_let}{opex_start}:{col_let}{opex_end})')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(opex_tot_row, vc, f'=SUM({col_let}{opex_start}:{col_let}{opex_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
+    _write_pct_cells(opex_tot_row, str(rev_row))
     r_idx += 1
 
     op_profit_row = r_idx
     ws_wp.cell(op_profit_row, 1, 'Laba / (Rugi) dari operasi').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(op_profit_row, c_idx, f'={col_let}{gross_row}-{col_let}{opex_tot_row}')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(op_profit_row, vc, f'={col_let}{gross_row}-{col_let}{opex_tot_row}')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
+    _write_pct_cells(op_profit_row, str(rev_row))
     r_idx += 2
 
     # Other Income / Expenses
@@ -410,20 +461,24 @@ def build_pipeline_workbook(
 
     other_tot_row = r_idx
     ws_wp.cell(other_tot_row, 1, 'Total Penghasilan / (Beban) Lain-Lain').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(other_tot_row, c_idx, f'=SUM({col_let}{other_start}:{col_let}{other_end})')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(other_tot_row, vc, f'=SUM({col_let}{other_start}:{col_let}{other_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
+    _write_pct_cells(other_tot_row, str(rev_row))
     r_idx += 1
 
     ebt_row = r_idx
     ws_wp.cell(ebt_row, 1, 'Laba sebelum Pajak Penghasilan').font = FONT_BOLD
-    for c_idx, col_let in ((2, 'B'), (4, 'D'), (6, 'F'), (8, 'H')):
-        c = ws_wp.cell(ebt_row, c_idx, f'={col_let}{op_profit_row}+{col_let}{other_tot_row}')
+    for vc in val_col_indices:
+        col_let = get_column_letter(vc)
+        c = ws_wp.cell(ebt_row, vc, f'={col_let}{op_profit_row}+{col_let}{other_tot_row}')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_SUBHDR
+    _write_pct_cells(ebt_row, str(rev_row))
     r_idx += 2
 
     # Fiscal Reconciliation block
@@ -435,13 +490,14 @@ def build_pipeline_workbook(
         lbl = fc['label']
         ws_wp.cell(r_idx, 1, lbl).font = FONT_REG
         if lbl == 'Final':
-            ws_wp.cell(r_idx, 6, f'=IF(SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx})<>0,SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx}),-F{bunga_row})').number_format = ACCT_FMT
-            ws_wp.cell(r_idx, 8, f'=IF(SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx})<>0,SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx}),-H{bunga_row})').number_format = ACCT_FMT
+            ws_wp.cell(r_idx, before_col_idx, f'=IF(SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx})<>0,SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx}),-{before_col_let}{bunga_row})').number_format = ACCT_FMT
+            ws_wp.cell(r_idx, after_col_idx, f'=IF(SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx})<>0,SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx}),-{after_col_let}{bunga_row})').number_format = ACCT_FMT
         else:
-            ws_wp.cell(r_idx, 6, f'=SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx})').number_format = ACCT_FMT
-            ws_wp.cell(r_idx, 8, f'=SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx})').number_format = ACCT_FMT
-        ws_wp.cell(r_idx, 10, fc['type']).font = FONT_REG
-        for c in range(1, 12):
+            ws_wp.cell(r_idx, before_col_idx, f'=SUMIFS(GL!L:L,GL!$N:$N,WP!$A{r_idx})').number_format = ACCT_FMT
+            ws_wp.cell(r_idx, after_col_idx, f'=SUMIFS(GL!M:M,GL!$N:$N,WP!$A{r_idx})').number_format = ACCT_FMT
+        _write_pct_cells(r_idx, str(rev_row), skip_hist=True)
+        ws_wp.cell(r_idx, note_col_idx, fc['type']).font = FONT_REG
+        for c in range(1, total_wp_cols + 1):
             ws_wp.cell(r_idx, c).border = BORDER_CELL
         row_lookup[f'KOR_{lbl}'] = r_idx
         r_idx += 1
@@ -449,32 +505,35 @@ def build_pipeline_workbook(
 
     kor_tot_row = r_idx
     ws_wp.cell(kor_tot_row, 1, 'Koreksi Fiskal').font = FONT_BOLD
-    for c_idx, col_let in ((6, 'F'), (8, 'H')):
-        c = ws_wp.cell(kor_tot_row, c_idx, f'=SUM({col_let}{kor_start}:{col_let}{kor_end})')
+    for vc, col_let in ((before_col_idx, before_col_let), (after_col_idx, after_col_let)):
+        c = ws_wp.cell(kor_tot_row, vc, f'=SUM({col_let}{kor_start}:{col_let}{kor_end})')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_TOTAL
+    _write_pct_cells(kor_tot_row, str(rev_row), skip_hist=True)
     r_idx += 1
 
     neto_fiskal_row = r_idx
     ws_wp.cell(neto_fiskal_row, 1, 'Penghasilan Neto Fiskal').font = FONT_BOLD
-    for c_idx, col_let in ((6, 'F'), (8, 'H')):
-        c = ws_wp.cell(neto_fiskal_row, c_idx, f'={col_let}{ebt_row}+{col_let}{kor_tot_row}')
+    for vc, col_let in ((before_col_idx, before_col_let), (after_col_idx, after_col_let)):
+        c = ws_wp.cell(neto_fiskal_row, vc, f'={col_let}{ebt_row}+{col_let}{kor_tot_row}')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
+    _write_pct_cells(neto_fiskal_row, str(rev_row), skip_hist=True)
     r_idx += 1
 
     pkp_row = r_idx
     ws_wp.cell(pkp_row, 1, 'Pendapatan Kena Pajak (PKP)').font = FONT_BOLD
-    for c_idx, col_let in ((6, 'F'), (8, 'H')):
-        c = ws_wp.cell(pkp_row, c_idx, f'=IF(({col_let}{ebt_row}+{col_let}{kor_tot_row})<=0,0,ROUNDDOWN(({col_let}{ebt_row}+{col_let}{kor_tot_row}),-3))')
+    for vc, col_let in ((before_col_idx, before_col_let), (after_col_idx, after_col_let)):
+        c = ws_wp.cell(pkp_row, vc, f'=IF(({col_let}{ebt_row}+{col_let}{kor_tot_row})<=0,0,ROUNDDOWN(({col_let}{ebt_row}+{col_let}{kor_tot_row}),-3))')
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
+    _write_pct_cells(pkp_row, str(rev_row), skip_hist=True)
     r_idx += 1
 
     pph_row = r_idx
     ws_wp.cell(pph_row, 1, 'PPh Terutang (Pasal 31E & 22%)').font = FONT_BOLD
-    for c_idx, col_let in ((6, 'F'), (8, 'H')):
+    for vc, col_let in ((before_col_idx, before_col_let), (after_col_idx, after_col_let)):
         formula = (
             f'=IF({col_let}{pkp_row}<=0,0,'
             f'IF(({col_let}{rev_row}+{col_let}{bunga_row})<4800000000,{col_let}{pkp_row}*11%,'
@@ -482,27 +541,28 @@ def build_pipeline_workbook(
             f'((4800000000/({col_let}{rev_row}+{col_let}{bunga_row})*{col_let}{pkp_row}*11%)+'
             f'({col_let}{pkp_row}-(4800000000/({col_let}{rev_row}+{col_let}{bunga_row}))*{col_let}{pkp_row})*22%))))'
         )
-        c = ws_wp.cell(pph_row, c_idx, formula)
+        c = ws_wp.cell(pph_row, vc, formula)
         c.font = FONT_BOLD
         c.number_format = ACCT_FMT
         c.fill = FILL_SUBHDR
+    _write_pct_cells(pph_row, str(rev_row), skip_hist=True)
     r_idx += 2
 
     pph22_row = r_idx
     ws_wp.cell(pph22_row, 1, '- PPh Pasal 22').font = FONT_REG
-    ws_wp.cell(pph22_row, 6, float(pph_22)).number_format = ACCT_FMT
-    ws_wp.cell(pph22_row, 8, float(pph_22)).number_format = ACCT_FMT
+    ws_wp.cell(pph22_row, before_col_idx, float(pph_22)).number_format = ACCT_FMT
+    ws_wp.cell(pph22_row, after_col_idx, float(pph_22)).number_format = ACCT_FMT
     r_idx += 1
 
     pph25_row = r_idx
     ws_wp.cell(pph25_row, 1, '- PPh Pasal 25').font = FONT_REG
-    ws_wp.cell(pph25_row, 6, float(pph_25)).number_format = ACCT_FMT
-    ws_wp.cell(pph25_row, 8, float(pph_25)).number_format = ACCT_FMT
+    ws_wp.cell(pph25_row, before_col_idx, float(pph_25)).number_format = ACCT_FMT
+    ws_wp.cell(pph25_row, after_col_idx, float(pph_25)).number_format = ACCT_FMT
 
     # Link Laba Berjalan in WP back to EBT so BS ties to 0
     lb_row = row_lookup['Laba Berjalan']
-    ws_wp.cell(lb_row, 6, f'=F{ebt_row}').number_format = ACCT_FMT
-    ws_wp.cell(lb_row, 8, f'=H{ebt_row}').number_format = ACCT_FMT
+    ws_wp.cell(lb_row, before_col_idx, f'={before_col_let}{ebt_row}').number_format = ACCT_FMT
+    ws_wp.cell(lb_row, after_col_idx, f'={after_col_let}{ebt_row}').number_format = ACCT_FMT
     _auto_fit(ws_wp)
 
     # ==========================================================================
@@ -525,11 +585,10 @@ def build_pipeline_workbook(
     ws_bs.cell(8, 1, 'AKTIVA LANCAR :').font = FONT_BOLD
     ws_bs.cell(8, 4, 'KEWAJIBAN :').font = FONT_BOLD
 
-    # Left: Aktiva Lancar (9..13)
     l_row = 9
     for cap in BS_LEFT_CURRENT:
         ws_bs.cell(l_row, 2, cap).font = FONT_REG
-        c = ws_bs.cell(l_row, 3, f'=SUMIFS(WP!$H:$H,WP!$K:$K,BS!B{l_row})')
+        c = ws_bs.cell(l_row, 3, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},BS!B{l_row})')
         c.number_format = ACCT_FMT
         c.font = FONT_REG
         l_row += 1
@@ -540,15 +599,14 @@ def build_pipeline_workbook(
     c.number_format = ACCT_FMT
     c.border = BORDER_TOTAL
 
-    # Right: Kewajiban (9..12)
     r_row = 9
     for cap in BS_RIGHT_LIAB:
         ws_bs.cell(r_row, 5, cap).font = FONT_REG
-        c = ws_bs.cell(r_row, 6, f'=SUMIFS(WP!$H:$H,WP!$K:$K,BS!E{r_row})')
+        c = ws_bs.cell(r_row, 6, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},BS!E{r_row})')
         c.number_format = ACCT_FMT
         c.font = FONT_REG
         r_row += 1
-    bs_liab_tot = bs_lancar_tot  # align totals on row 14
+    bs_liab_tot = bs_lancar_tot
     ws_bs.cell(bs_liab_tot, 5, 'Jumlah Kewajiban').font = FONT_BOLD
     c = ws_bs.cell(bs_liab_tot, 6, f'=SUM(F9:F{r_row - 1})')
     c.font = FONT_BOLD
@@ -563,7 +621,7 @@ def build_pipeline_workbook(
     l2_row = l2_start
     for cap in BS_LEFT_FIXED:
         ws_bs.cell(l2_row, 2, cap).font = FONT_REG
-        c = ws_bs.cell(l2_row, 3, f'=SUMIFS(WP!$H:$H,WP!$K:$K,BS!B{l2_row})')
+        c = ws_bs.cell(l2_row, 3, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},BS!B{l2_row})')
         c.number_format = ACCT_FMT
         c.font = FONT_REG
         l2_row += 1
@@ -572,7 +630,7 @@ def build_pipeline_workbook(
     r2_row = r2_start
     for cap in BS_RIGHT_EQUITY:
         ws_bs.cell(r2_row, 5, cap).font = FONT_REG
-        c = ws_bs.cell(r2_row, 6, f'=SUMIFS(WP!$H:$H,WP!$K:$K,BS!E{r2_row})')
+        c = ws_bs.cell(r2_row, 6, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},BS!E{r2_row})')
         c.number_format = ACCT_FMT
         c.font = FONT_REG
         r2_row += 1
@@ -629,21 +687,18 @@ def build_pipeline_workbook(
     _style_header_row(ws_pl, 6, 5)
     ws_pl.freeze_panes = 'A7'
 
-    # Row 9: Penjualan
     ws_pl.cell(9, 1, 'Penjualan').font = FONT_BOLD
-    ws_pl.cell(9, 2, '=SUMIFS(WP!$H:$H,WP!$K:$K,PL!A9)').number_format = ACCT_FMT
+    ws_pl.cell(9, 2, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},PL!A9)').number_format = ACCT_FMT
     ws_pl.cell(9, 3, 0).number_format = ACCT_FMT
     ws_pl.cell(9, 4, 0).number_format = ACCT_FMT
     ws_pl.cell(9, 5, '=B9+C9+D9').number_format = ACCT_FMT
 
-    # Row 11: HPP
     ws_pl.cell(11, 1, 'Harga Pokok Penjualan').font = FONT_BOLD
-    ws_pl.cell(11, 2, '=SUMIFS(WP!$H:$H,WP!$K:$K,PL!A11)').number_format = ACCT_FMT
+    ws_pl.cell(11, 2, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},PL!A11)').number_format = ACCT_FMT
     ws_pl.cell(11, 3, 0).number_format = ACCT_FMT
     ws_pl.cell(11, 4, 0).number_format = ACCT_FMT
     ws_pl.cell(11, 5, '=B11-C11-D11').number_format = ACCT_FMT
 
-    # Row 13: Laba Kotor
     ws_pl.cell(13, 1, 'LABA KOTOR').font = FONT_BOLD
     ws_pl.cell(13, 2, '=B9-B11').number_format = ACCT_FMT
     ws_pl.cell(13, 5, '=E9-E11').number_format = ACCT_FMT
@@ -656,14 +711,14 @@ def build_pipeline_workbook(
     opex_pl_start = pl_r
     for cap in PL_OPEX_CAPTIONS:
         ws_pl.cell(pl_r, 1, cap).font = FONT_REG
-        ws_pl.cell(pl_r, 2, f'=SUMIFS(WP!$H:$H,WP!$K:$K,PL!A{pl_r})').number_format = ACCT_FMT
+        ws_pl.cell(pl_r, 2, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},PL!A{pl_r})').number_format = ACCT_FMT
         if cap == 'Beban Penyusutan Aset Tetap':
             kor_depr_r = row_lookup['KOR_Penyusutan']
             ws_pl.cell(pl_r, 3, 0).number_format = ACCT_FMT
-            ws_pl.cell(pl_r, 4, f'=-WP!H{kor_depr_r}').number_format = ACCT_FMT
+            ws_pl.cell(pl_r, 4, f'=-WP!{after_col_let}{kor_depr_r}').number_format = ACCT_FMT
         elif cap == 'Beban Umum dan Administrasi Lain':
             bt_rows = [row_lookup[f'KOR_{fc["label"]}'] for fc in FISCAL_CORRECTION_LINES if fc['type'] == 'Beda Tetap' and fc['label'] != 'Final']
-            bt_expr = '+'.join(f'WP!H{x}' for x in bt_rows)
+            bt_expr = '+'.join(f'WP!{after_col_let}{x}' for x in bt_rows)
             ws_pl.cell(pl_r, 3, f'=-({bt_expr})' if bt_expr else 0).number_format = ACCT_FMT
             ws_pl.cell(pl_r, 4, 0).number_format = ACCT_FMT
         else:
@@ -693,10 +748,10 @@ def build_pipeline_workbook(
     other_pl_start = pl_r
     for cap in PL_OTHER_CAPTIONS:
         ws_pl.cell(pl_r, 1, cap).font = FONT_REG
-        ws_pl.cell(pl_r, 2, f'=SUMIFS(WP!$H:$H,WP!$K:$K,PL!A{pl_r})').number_format = ACCT_FMT
+        ws_pl.cell(pl_r, 2, f'=SUMIFS(WP!${after_col_let}:${after_col_let},WP!${spt_col_let}:${spt_col_let},PL!A{pl_r})').number_format = ACCT_FMT
         if cap == 'Pendapatan Bunga Bank':
             kor_final_r = row_lookup['KOR_Final']
-            ws_pl.cell(pl_r, 3, f'=WP!H{kor_final_r}').number_format = ACCT_FMT
+            ws_pl.cell(pl_r, 3, f'=WP!{after_col_let}{kor_final_r}').number_format = ACCT_FMT
         else:
             ws_pl.cell(pl_r, 3, 0).number_format = ACCT_FMT
         ws_pl.cell(pl_r, 4, 0).number_format = ACCT_FMT
@@ -723,13 +778,13 @@ def build_pipeline_workbook(
     pl_r += 2
 
     ws_pl.cell(pl_r, 1, 'PPh Terutang').font = FONT_BOLD
-    ws_pl.cell(pl_r, 5, f'=WP!H{pph_row}').number_format = ACCT_FMT
+    ws_pl.cell(pl_r, 5, f'=WP!{after_col_let}{pph_row}').number_format = ACCT_FMT
     pl_r += 1
     ws_pl.cell(pl_r, 1, 'Kredit Pajak - PPh Pasal 22').font = FONT_REG
-    ws_pl.cell(pl_r, 5, f'=-WP!H{pph22_row}').number_format = ACCT_FMT
+    ws_pl.cell(pl_r, 5, f'=-WP!{after_col_let}{pph22_row}').number_format = ACCT_FMT
     pl_r += 1
     ws_pl.cell(pl_r, 1, 'Kredit Pajak - PPh Pasal 25').font = FONT_REG
-    ws_pl.cell(pl_r, 5, f'=-WP!H{pph25_row}').number_format = ACCT_FMT
+    ws_pl.cell(pl_r, 5, f'=-WP!{after_col_let}{pph25_row}').number_format = ACCT_FMT
     pl_r += 1
     ws_pl.cell(pl_r, 1, 'PPh Kurang Bayar / (Lebih Bayar)').font = FONT_BOLD
     ws_pl.cell(pl_r, 5, f'=SUM(E{pl_r - 3}:E{pl_r - 1})').number_format = ACCT_FMT
@@ -737,7 +792,7 @@ def build_pipeline_workbook(
 
     pl_tie_row = pl_r
     ws_pl.cell(pl_tie_row, 1, 'Tie-Out Check (PL Fiskal - WP Neto Fiskal)').font = FONT_BOLD
-    ws_pl.cell(pl_tie_row, 5, f'=E{pl_ebt_row}-WP!H{neto_fiskal_row}').number_format = ACCT_FMT
+    ws_pl.cell(pl_tie_row, 5, f'=E{pl_ebt_row}-WP!{after_col_let}{neto_fiskal_row}').number_format = ACCT_FMT
     _auto_fit(ws_pl)
 
     # ==========================================================================
@@ -762,7 +817,7 @@ def build_pipeline_workbook(
         ('3. TB Opening Balance Check (Sum Saldo Awal)', f'=TB!D{tb_tot_row}', len(tb_rows)),
         ('4. TB Mutation Check (Debit - Kredit)', f'=TB!E{tb_tot_row}-TB!F{tb_tot_row}', len(tb_rows)),
         ('5. TB Ending Balance Check (After AJE)', f'=TB!I{tb_tot_row}', len(tb_rows)),
-        ('6. WP Balance Sheet Check (Aset - Pasiva)', f'=WP!H{wp_bs_diff_row}', len(WP_TEMPLATE_LINES)),
+        ('6. WP Balance Sheet Check (Aset - Pasiva)', f'=WP!{after_col_let}{wp_bs_diff_row}', len(WP_TEMPLATE_LINES)),
         ('7. BS Aktiva vs Pasiva Check', f'=BS!C{bs_check_row}', len(BS_LEFT_CURRENT) + len(BS_LEFT_FIXED)),
         ('8. PL Commercial vs Fiscal Tie-Out', f'=PL!E{pl_tie_row}', len(PL_OPEX_CAPTIONS) + len(PL_OTHER_CAPTIONS)),
     ]

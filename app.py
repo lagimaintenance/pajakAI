@@ -32,6 +32,7 @@ from pipeline_engine import (
     inspect_excel_sheets,
     parse_fa_workbook,
     parse_gl_workbook,
+    parse_prior_year_reference,
     parse_tb_workbook,
 )
 from pipeline_excel import build_pipeline_workbook
@@ -434,6 +435,18 @@ async def api_step2_fa(payload: dict = Body(...)):
     )
 
 
+@app.post('/api/pipeline/upload-prior-ref')
+async def api_upload_prior_ref(
+    file: UploadFile = File(...),
+    mode: str = Form('B'),
+):
+    raw = await file.read()
+    try:
+        return parse_prior_year_reference(raw, mode=mode)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f'Gagal membaca referensi tahun lalu: {exc}')
+
+
 @app.post('/api/pipeline/parse-tb-file')
 async def api_parse_tb_file(file: UploadFile = File(...)):
     raw = await file.read()
@@ -448,7 +461,8 @@ async def api_parse_tb_file(file: UploadFile = File(...)):
 async def api_step3_tb(payload: dict = Body(...)):
     gl_rows = payload.get('gl_rows') or []
     overrides = payload.get('account_overrides') or {}
-    return compute_trial_balance(gl_rows, overrides)
+    prior_tb_accounts = payload.get('prior_tb_accounts') or {}
+    return compute_trial_balance(gl_rows, overrides, prior_tb_accounts)
 
 
 @app.post('/api/pipeline/step4-wp')
@@ -458,7 +472,19 @@ async def api_step4_wp(payload: dict = Body(...)):
     prior_values = payload.get('prior_year_values') or {}
     pph_22 = float(payload.get('pph_22') or 0)
     pph_25 = float(payload.get('pph_25') or 0)
-    return compute_working_paper(tb_rows, gl_rows, prior_values, pph_22, pph_25)
+    prior_mode = str(payload.get('prior_mode') or 'A')
+    prior_wp_years = payload.get('prior_wp_years') or []
+    prior_wp_rows = payload.get('prior_wp_rows') or []
+    return compute_working_paper(
+        tb_rows,
+        gl_rows,
+        prior_values,
+        pph_22,
+        pph_25,
+        prior_mode=prior_mode,
+        prior_wp_years=prior_wp_years,
+        prior_wp_rows=prior_wp_rows,
+    )
 
 
 @app.post('/api/pipeline/step5-fs')

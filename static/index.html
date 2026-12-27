@@ -300,7 +300,24 @@
       <!-- STEP 1: GL CONSOLIDATION -->
       <div id="step1Panel" class="step-panel">
         <div class="card">
-          <h2>Step 1: Konsolidasi Multi-Sheet General Ledger (GL)</h2>
+          <h2>Step 1: Konsolidasi Multi-Sheet General Ledger (GL) & Referensi Tahun Lalu</h2>
+          <div style="margin-bottom:14px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+            <label for="priorModeSelect">Mode Referensi Tahun Lalu (Opsional)</label>
+            <div class="grid-2" style="gap:12px;align-items:center;">
+              <select id="priorModeSelect">
+                <option value="A">Mode A — Current-Year GL Only (Tanpa Referensi)</option>
+                <option value="B">Mode B — Prior-Year TB Reference (.xlsx)</option>
+                <option value="C">Mode C — Full Prior-Year Working Paper Workbook (.xlsx)</option>
+              </select>
+              <div id="priorUploadBox" class="actions hidden">
+                <input id="priorRefInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+                <button id="pickPriorRefBtn" class="btn btn-secondary btn-sm" type="button">Upload Referensi Tahun Lalu (.xlsx)</button>
+                <span id="priorRefStatus" class="hint"></span>
+              </div>
+            </div>
+            <div id="priorRolloverSummary" class="hint" style="margin-top:6px;"></div>
+          </div>
+
           <p class="hint" style="margin-bottom:12px;">Upload workbook Excel akuntansi klien (mis. <code>KAS</code>, <code>MANDIRI 1141</code>, <code>MANDIRI 799</code>, <code>MEMO</code>). Aplikasi otomatis mendeteksi sheet jurnal dan mencocokkan akun kas/bank dari CoA/WP.</p>
           <div class="actions" style="margin-bottom:12px;">
             <input id="glExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
@@ -486,9 +503,17 @@
           </div>
         </div>
 
+        <div id="tbConfirmGate" class="alert alert-warn hidden" style="margin-top:12px;">
+          <strong>Konfirmasi Diperlukan:</strong> Terdapat akun tanpa Penggolongan WP atau Saldo Awal / Akhir belum seimbang.
+          <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:500;">
+            <input id="tbConfirmCheck" type="checkbox" style="width:auto;" />
+            Saya mengerti dan tetap ingin melanjutkan ke Step 4 (Working Paper).
+          </label>
+        </div>
+
         <div class="step-nav">
           <button class="btn btn-secondary prev-step-btn" data-prev="2" type="button">← Kembali ke Step 2</button>
-          <button class="btn btn-primary next-step-btn" data-next="4" type="button">Lanjut ke Step 4: Working Paper →</button>
+          <button id="step3NextBtn" class="btn btn-primary next-step-btn" data-next="4" type="button">Lanjut ke Step 4: Working Paper →</button>
         </div>
       </div>
 
@@ -516,10 +541,10 @@
 
         <div class="grid-2">
           <div class="card">
-            <h3>Working Paper (Before vs After AJE)</h3>
+            <h3>Working Paper (Vertical Analysis % & Before vs After AJE)</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Description</th><th class="num">Before AJE</th><th class="num">After AJE</th><th>Penggolongan SPT</th></tr></thead>
+                <thead id="s4WpHead"><tr><th>Description</th><th class="num">Before AJE</th><th class="num">%</th><th class="num">After AJE</th><th class="num">%</th><th>Penggolongan SPT</th></tr></thead>
                 <tbody id="s4WpBody"></tbody>
               </table>
             </div>
@@ -840,6 +865,47 @@
       inspectedSheets: [],
       coaAccounts: [],
       showAllSheets: false,
+      priorMode: 'A',
+      priorTbAccounts: {},
+      priorWpYears: [],
+      priorWpRows: [],
+    };
+
+    const priorModeSelect = document.getElementById('priorModeSelect');
+    const priorUploadBox = document.getElementById('priorUploadBox');
+    const priorRefInput = document.getElementById('priorRefInput');
+    document.getElementById('pickPriorRefBtn').onclick = () => priorRefInput.click();
+    priorModeSelect.onchange = () => {
+      pipeState.priorMode = priorModeSelect.value;
+      priorUploadBox.classList.toggle('hidden', pipeState.priorMode === 'A');
+      if (pipeState.priorMode === 'A') {
+        pipeState.priorTbAccounts = {};
+        pipeState.priorWpYears = [];
+        pipeState.priorWpRows = [];
+        document.getElementById('priorRefStatus').textContent = '';
+        document.getElementById('priorRolloverSummary').textContent = '';
+      }
+    };
+    priorRefInput.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      showPipeErr('');
+      document.getElementById('priorRefStatus').textContent = `${f.name} — memproses...`;
+      const form = new FormData();
+      form.append('file', f);
+      form.append('mode', pipeState.priorMode);
+      const res = await fetch('/api/pipeline/upload-prior-ref', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) { showPipeErr(data.detail || 'Gagal membaca referensi tahun lalu.'); return; }
+      pipeState.priorTbAccounts = data.prior_tb_accounts || {};
+      pipeState.priorWpYears = data.prior_wp_years || [];
+      pipeState.priorWpRows = data.prior_wp_rows || [];
+      const rs = data.rollover_summary || {};
+      document.getElementById('priorRefStatus').textContent = `${f.name} (${rs.account_count || 0} akun)`;
+      document.getElementById('priorRolloverSummary').innerHTML =
+        `Rollover Saldo Awal: <strong>${rs.account_count || 0}</strong> akun | Laba Berjalan → Laba Ditahan: <strong>${fmtRp(rs.rolled_laba_berjalan || 0)}</strong> | Sum(Saldo Awal) = <strong>${fmtRp(rs.sum_saldo_awal || 0)}</strong> ${rs.balanced ? '<span class="badge badge-ok">SEIMBANG</span>' : '<span class="badge badge-err">SELISIH</span>'}` +
+        (pipeState.priorWpYears.length ? ` | Kolom WP Historis: <strong>${esc(pipeState.priorWpYears.join(', '))}</strong>` : '');
+      priorRefInput.value = '';
     };
 
     const pipeError = document.getElementById('pipeError');
@@ -1166,12 +1232,28 @@
     document.getElementById('recalcTbBtn').onclick = runStep3;
     document.getElementById('tbFsFilter').onchange = renderTbTable;
 
+    const tbConfirmGate = document.getElementById('tbConfirmGate');
+    const tbConfirmCheck = document.getElementById('tbConfirmCheck');
+    const step3NextBtn = document.getElementById('step3NextBtn');
+    function updateStep3Gate() {
+      if (!pipeState.tbResult) return;
+      const c = pipeState.tbResult.checks;
+      const needsConfirm = (pipeState.tbResult.unmapped_accounts || []).length > 0 || !c.awal_balanced || !c.akhir_balanced;
+      tbConfirmGate.classList.toggle('hidden', !needsConfirm);
+      step3NextBtn.disabled = needsConfirm && !tbConfirmCheck.checked;
+    }
+    tbConfirmCheck.onchange = updateStep3Gate;
+
     async function runStep3() {
       showPipeErr('');
       const glRows = pipeState.glResult?.rows || pipeState.glRowsRaw;
       const res = await fetch('/api/pipeline/step3-tb', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gl_rows: glRows, account_overrides: pipeState.tbOverrides }),
+        body: JSON.stringify({
+          gl_rows: glRows,
+          account_overrides: pipeState.tbOverrides,
+          prior_tb_accounts: pipeState.priorTbAccounts,
+        }),
       });
       const data = await res.json();
       pipeState.tbResult = data;
@@ -1188,7 +1270,12 @@
       if (data.unmapped_accounts.length) {
         alerts.push(`<div class="alert alert-warn"><strong>Akun belum memiliki Penggolongan WP (${data.unmapped_accounts.length}):</strong> ${esc(data.unmapped_accounts.join(', '))}</div>`);
       }
+      if ((data.name_conflicts || []).length) {
+        alerts.push(`<div class="alert alert-info"><strong>Perbedaan Nama Akun pada GL (${data.name_conflicts.length} kode):</strong> ${data.name_conflicts.map(x => `${esc(x.kode_akun)} (${x.variants.map(v => esc(v)).join(' / ')})`).join('; ')}</div>`);
+      }
       document.getElementById('s3Alerts').innerHTML = alerts.join('');
+      tbConfirmCheck.checked = false;
+      updateStep3Gate();
       renderTbTable();
     }
 
@@ -1201,7 +1288,12 @@
 
       document.getElementById('s3TbBody').innerHTML = rows.map(r => `
         <tr>
-          <td>${esc(r.kode_akun)}</td><td>${esc(r.nama_akun)}</td><td>${esc(r.fs)}</td>
+          <td>${esc(r.kode_akun)}</td>
+          <td>
+            <input class="inline-input tb-name" data-code="${esc(r.kode_akun)}" type="text" value="${esc(r.nama_akun)}" style="width:170px;" />
+            ${r.has_name_conflict ? '<span class="badge badge-warn" title="Nama berbeda di GL">Konflik</span>' : ''}
+          </td>
+          <td>${esc(r.fs)}</td>
           <td class="num"><input class="inline-input tb-awal" data-code="${esc(r.kode_akun)}" type="number" value="${r.saldo_awal}" style="text-align:right;width:110px;" /></td>
           <td class="num">${fmtNum(r.debit)}</td><td class="num">${fmtNum(r.kredit)}</td>
           <td class="num">${fmtNum(r.saldo_before_aje)}</td>
@@ -1211,6 +1303,10 @@
           <td class="num">${fmtNum(r.nde_c)}</td>
         </tr>`).join('');
 
+      document.querySelectorAll('.tb-name').forEach(inp => inp.onchange = (e) => {
+        const k = e.target.dataset.code;
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), nama_akun: e.target.value.trim() };
+      });
       document.querySelectorAll('.tb-awal').forEach(inp => inp.onchange = (e) => {
         const k = e.target.dataset.code;
         pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), saldo_awal: Number(e.target.value || 0) };
@@ -1237,11 +1333,17 @@
           gl_rows: pipeState.glResult?.rows || pipeState.glRowsRaw,
           pph_22: Number(document.getElementById('wpPph22').value || 0),
           pph_25: Number(document.getElementById('wpPph25').value || 0),
+          prior_mode: pipeState.priorMode,
+          prior_wp_years: pipeState.priorWpYears,
+          prior_wp_rows: pipeState.priorWpRows,
         }),
       });
       const data = await res.json();
       pipeState.wpResult = data;
       const s = data.summary;
+      const yr = document.getElementById('pipeYear').value || 2025;
+      const hy = data.hist_years || [];
+
       document.getElementById('s4Assets').textContent = fmtRp(s.total_assets_after);
       document.getElementById('s4Ebt').textContent = fmtRp(s.ebt_after);
       document.getElementById('s4Neto').textContent = fmtRp(s.neto_fiskal_after);
@@ -1252,11 +1354,15 @@
         ? '<div class="alert alert-success">Neraca WP Seimbang: Total Aset = Total Liabilitas & Ekuitas (Selisih = Rp 0).</div>'
         : `<div class="alert alert-warn">Selisih Neraca WP = ${fmtRp(s.bs_diff_after)}. Periksa kelengkapan Saldo Awal / Penggolongan TB.</div>`;
 
+      document.getElementById('s4WpHead').innerHTML = `<tr><th>Description</th>${hy.map(y => `<th class="num">${esc(y)}</th>`).join('')}<th class="num">${esc(yr)} (C)</th><th class="num">%</th><th class="num">${esc(yr)} (A)</th><th class="num">%</th><th>Penggolongan SPT</th></tr>`;
       document.getElementById('s4WpBody').innerHTML = data.lines.map(l => `
         <tr>
           <td>${esc(l.description)}</td>
+          ${(l.hist_values || []).map(v => `<td class="num">${fmtNum(v)}</td>`).join('')}
           <td class="num">${fmtNum(l.before_aje)}</td>
+          <td class="num">${Number(l.pct_before || 0).toFixed(1)}%</td>
           <td class="num">${fmtNum(l.after_aje)}</td>
+          <td class="num">${Number(l.pct_after || 0).toFixed(1)}%</td>
           <td>${esc(l.penggolongan_spt)}</td>
         </tr>`).join('');
 
