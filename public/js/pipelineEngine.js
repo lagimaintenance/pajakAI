@@ -65,6 +65,16 @@ export const PL_OPEX_CAPTIONS = [
   'Beban Pemeliharaan Aset Tetap', 'Beban Pajak', 'Beban Umum dan Administrasi Lain',
 ];
 export const PL_OTHER_CAPTIONS = ['Pendapatan Bunga Bank', 'Beban Bunga Bank', 'Beban Administrasi Bank'];
+export const SPT_CAPTION_OPTIONS = [
+  ...BS_LEFT_CURRENT,
+  ...BS_LEFT_FIXED,
+  ...BS_RIGHT_LIAB,
+  ...BS_RIGHT_EQUITY,
+  'Penjualan',
+  'Harga Pokok Penjualan',
+  ...PL_OPEX_CAPTIONS,
+  ...PL_OTHER_CAPTIONS,
+];
 
 export const EN_LABELS = {
   'Kas dan setara kas': 'Cash and Cash Equivalents',
@@ -219,47 +229,125 @@ export function getCategoryFs(penggolongan) {
 
 export function inferPenggolongan(kode, nama, allowedFs = null) {
   const k = String(kode || '').trim();
-  const n = String(nama || '').toLowerCase();
+  const n = String(nama || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
   let candidate = '';
-  // 1. Prioritaskan Nama Akun (Indonesia & Inggris) agar tidak salah hanya karena nomor akun berbeda
+  // 1. Priority-ordered, context-aware bilingual (ID + EN) classifier
   if (n) {
-    if (/(pokok penjualan|hpp|cost of goods|cogs|cost of sales|harga pokok|biaya produksi|pembelian barang)/.test(n)) candidate = 'Beban Pokok Penjualan';
-    else if (/(penjualan|sales|revenue|omzet|pendapatan usaha|income from operations)/.test(n) && !/bunga|interest|diskon|retur/.test(n)) candidate = 'Penjualan';
-    else if (/(akumulasi|accumulated).*(penyusutan|depresiasi|depreciation)|accum\.?\s*depr/.test(n)) candidate = 'Akumulasi Penyusutan Aset Tetap';
-    else if (/(penyusutan|depresiasi|depreciation)/.test(n) && /(beban|biaya|expense|depr)/.test(n)) candidate = 'Beban penyusutan aset tetap';
-    else if (/(gaji|upah|thr|salary|salaries|wages|payroll|tunjangan|bonus)/.test(n)) candidate = 'Beban Gaji';
-    else if (/(sewa|rent|lease)/.test(n) && !/dibayar di\s*muka|prepaid|pendapatan/.test(n)) candidate = 'Beban Sewa';
-    else if (/(bongkar muat|freight|delivery|ekspedisi|pengiriman|shipping)/.test(n)) candidate = 'Beban Bongkar Muat';
-    else if (/(pemeliharaan|perbaikan|maintenance|repair)/.test(n)) candidate = 'Beban pemeliharaan aset tetap';
-    else if (/(listrik|air|pdam|internet|telepon|telpon|utilitas|utilities|electricity|water|telecom)/.test(n)) candidate = 'Beban Utilitas';
-    else if (/(profesional|konsultan|audit|legal|notaris|professional\s*fee|consulting)/.test(n)) candidate = 'Beban Profesional';
-    else if (/(konsumsi|makan|meals|entertainment|jamuan)/.test(n)) candidate = 'Beban Konsumsi';
-    else if (/(administrasi dan|rtk|perlengkapan|atk|office supplies|stationery)/.test(n)) candidate = 'Beban Administrasi dan rumah tangga kantor';
-    else if (/(bunga bank|jasa giro|interest income)/.test(n) && !/beban|biaya|expense/.test(n)) candidate = 'Pendapatan Bunga Bank';
-    else if (/(bunga|interest)/.test(n) && /(beban|biaya|expense|pinjaman|loan)/.test(n)) candidate = 'Beban Bunga Bank';
-    else if (/(admin.*bank|biaya bank|bank charge|bank fee)/.test(n)) candidate = 'Beban Administrasi Bank';
-    else if (/(dibayar di\s*muka|prepaid)/.test(n)) {
-      candidate = /(pajak|tax|pph|ppn|vat)/.test(n) ? 'Pajak dibayar di muka' : 'Biaya Dibayar Di muka';
+    // --- A. EQUITY FIRST (must run BEFORE inventory so "Capital Stock" / "Common Stock" never hits Persediaan!) ---
+    if (/(laba\s*ditahan|retained\s*earnings?|saldo\s*laba|accumulated\s*(profit|deficit|loss))/.test(n)) {
+      candidate = 'Laba Ditahan';
+    } else if (/(tahun\s*berjalan|laba\s*(rugi\s*)?berjalan|current\s*(year\s*)?earnings?|net\s*income\s*current)/.test(n)) {
+      candidate = 'Laba Berjalan';
+    } else if (/(capital\s*stock|common\s*stock|preferred\s*stock|treasury\s*stock|share\s*capital|paid[\s-]*in\s*capital|modal\s*(saham|disetor|dasar|kerja|pemilik)?|agio\s*saham|disagio|prive|drawing|dividen|ekuitas|owner'?s?\s*equity|\bequity\b|\bsaham\b)/.test(n) && !/(investasi|investment|beban|biaya|expense|hutang|utang|payable)/.test(n)) {
+      candidate = 'Modal Saham';
     }
-    else if (/(pajak dibayar|prepaid tax|lebih bayar pph|ppn masukan)/.test(n)) candidate = 'Pajak dibayar di muka';
-    else if (/(piutang|receivable|\bar\b)/.test(n)) candidate = 'Piutang usaha';
-    else if (/(persediaan|inventory|stock|merchandise)/.test(n)) candidate = 'Persediaan';
-    else if (/(kas|cash|bank|petty cash|rekening)/.test(n) && !/(utang|hutang|payable|loan|bunga|interest|admin|charge)/.test(n)) candidate = 'Kas dan setara kas';
-    else if (/(aset tetap|fixed asset|inventaris|kendaraan|vehicle|mesin|machinery|bangunan|building|tanah|land|peralatan|equipment)/.test(n)) candidate = 'Aset Tetap';
-    else if (/(hutang pajak|utang pajak|tax payable|taxes payable|ppn keluaran|pph terutang)/.test(n)) candidate = 'Hutang Pajak';
-    else if (/(hutang bank|utang bank|bank loan|loan payable)/.test(n)) candidate = 'Hutang Bank';
-    else if (/(masih harus dibayar|ymhd|accrued)/.test(n)) candidate = 'Biaya yang masih harus dibayar';
-    else if (/(hutang|utang|payable|\bap\b)/.test(n)) candidate = 'Hutang Usaha';
-    else if (/(laba ditahan|retained earnings|saldo laba)/.test(n)) candidate = 'Laba Ditahan';
-    else if (/(tahun berjalan|laba berjalan|current year earnings|current earnings)/.test(n)) candidate = 'Laba Berjalan';
-    else if (/(modal|capital|share capital|equity|saham)/.test(n)) candidate = 'Modal Saham';
-    else if (/(beban pajak|biaya pajak|tax expense)/.test(n)) candidate = 'Beban pajak';
-    else if (/(beban|biaya|expense)/.test(n)) candidate = 'Beban Umum dan Administrasi Lain';
-    else if (/(pendapatan|penghasilan|income|revenue)/.test(n)) candidate = 'Pendapatan Bunga Bank';
+    // --- B. CONTRA-ASSETS (must run BEFORE Fixed Assets & Depreciation Expense) ---
+    else if (/(akumulasi|accumulated|ak\.?\s*penyusutan|accum\.?\s*depr)/.test(n) && /(penyusutan|depresiasi|depreciation|amortisasi|amortization|kendaraan|mesin|bangunan|peralatan|inventaris|aset|aktiva|asset)/.test(n)) {
+      candidate = 'Akumulasi Penyusutan Aset Tetap';
+    }
+    // --- C. SPECIFIC CASH & BANK (ID + EN + Indonesian/Global Bank Names) ---
+    else if (
+      /(^|\b)(kas|cash|petty\s*cash|cash\s*on\s*hand|cash\s*in\s*bank|bank|giro|deposito|tabungan|rekening\s*(koran|silang|bank|giro)?|e[\s-]*wallet|qris|ovo|gopay|dana|shopeepay|bca|mandiri|bri|bni|bsi|cimb|niaga|ocbc|danamon|permata|btn|panin|maybank|mega|uob|hsbc|citibank|citi|blu|jago|seabank|bjb|bank\s*jatim|bank\s*jateng)(\b|$)/.test(n)
+      && !/(hutang|utang|payable|loan|pinjaman|kredit\s*(modal|investasi|bank)|credit\s*facility|bunga|interest|admin|charge|fee|beban|biaya|expense|pendapatan|income)/.test(n)
+    ) {
+      candidate = 'Kas dan setara kas';
+    }
+    // --- D. PREPAID TAXES & PREPAID EXPENSES ---
+    else if (/(pajak\s*dibayar|prepaid\s*tax|lebih\s*bayar\s*(pph|ppn|pajak)|ppn\s*masukan|vat\s*in|uang\s*muka\s*pajak|pph\s*(pasal\s*)?(22|23|25)\s*(dibayar|prepaid)?)/.test(n) && !/(hutang|utang|payable|beban|biaya|expense)/.test(n)) {
+      candidate = 'Pajak dibayar di muka';
+    } else if (/(dibayar\s*di\s*muka|prepaid|uang\s*muka\s*(sewa|asuransi|biaya|pembelian|vendor|supplier)|advance\s*payment|down\s*payment)/.test(n) && !/(penjualan|sales|customer|pelanggan)/.test(n)) {
+      candidate = 'Biaya Dibayar Di muka';
+    }
+    // --- E. RECEIVABLES ---
+    else if (/(piutang|receivable|accounts?\s*receivable|trade\s*receivable|\bar\b|tagihan)/.test(n)) {
+      candidate = 'Piutang usaha';
+    }
+    // --- F. INVENTORY (never match bare "stock" when paired with capital/common/preferred/share/treasury) ---
+    else if (/(persediaan|inventory|inventories|merchandise|raw\s*material|finished\s*goods|work\s*in\s*process|\bwip\b|bahan\s*baku|barang\s*(dagang|jadi|dalam\s*proses)|stok\s*(barang|gudang|dagang))/.test(n)) {
+      candidate = 'Persediaan';
+    }
+    // --- G. LIABILITIES (Specific) ---
+    else if (/(hutang\s*pajak|utang\s*pajak|tax(es)?\s*payable|ppn\s*keluaran|vat\s*out|pph\s*(terutang|payable)|[hu]tang\s*(pph|ppn|pajak))/.test(n)) {
+      candidate = 'Hutang Pajak';
+    } else if (/(hutang\s*bank|utang\s*bank|bank\s*loan|loan\s*payable|pinjaman\s*bank|kredit\s*(modal\s*kerja|investasi|bank)|notes?\s*payable|leasing\s*payable|utang\s*leasing|hutang\s*leasing)/.test(n)) {
+      candidate = 'Hutang Bank';
+    } else if (/(masih\s*harus\s*dibayar|ymhd|accrued\s*(expense|liability|liabilities|payable|cost)?|beban\s*akrual)/.test(n)) {
+      candidate = 'Biaya yang masih harus dibayar';
+    } else if (/(uang\s*muka\s*penjualan|pendapatan\s*diterima\s*di\s*muka|unearned\s*revenue|deferred\s*revenue|customer\s*deposit)/.test(n)) {
+      candidate = 'Uang Muka Penjualan';
+    } else if (/(hutang\s*lain|utang\s*lain|other\s*payable|hutang\s*(pemegang\s*saham|direksi|afiliasi|pihak\s*berelasi)|utang\s*(pemegang\s*saham|direksi|afiliasi|pihak\s*berelasi))/.test(n)) {
+      candidate = 'Hutang lain';
+    } else if (/(hutang|utang|accounts?\s*payable|trade\s*payable|payable|\bap\b)/.test(n)) {
+      candidate = 'Hutang Usaha';
+    }
+    // --- H. SPECIFIC FIXED ASSETS (only clear fixed-asset terms) ---
+    else if (/(aset\s*tetap|aktiva\s*tetap|fixed\s*asset|property.*equipment|\bppe\b|inventaris|kendaraan|vehicle|mobil|motor|truk|mesin|machinery|bangunan|gedung|building|tanah|land|peralatan|equipment|komputer|laptop|furniture|fixture|renovasi)/.test(n) && !/(beban|biaya|expense|pemeliharaan|perbaikan|maintenance|repair|sewa|rent|penyusutan|depreciation|penjualan|jual)/.test(n)) {
+      candidate = 'Aset Tetap';
+    }
+    // --- I. P&L: REVENUE & COGS ---
+    else if (/(pokok\s*penjualan|\bhpp\b|cost\s*of\s*goods|cogs|cost\s*of\s*sales|harga\s*pokok|biaya\s*produksi|pembelian\s*(barang|bahan)|direct\s*cost)/.test(n)) {
+      candidate = 'Beban Pokok Penjualan';
+    } else if (/(penjualan|sales|revenue|omzet|pendapatan\s*(usaha|jasa|operasional)|operating\s*revenue|service\s*income)/.test(n) && !/(bunga|interest|uang\s*muka|beban|biaya|expense)/.test(n)) {
+      candidate = 'Penjualan';
+    }
+    // --- J. P&L: SPECIFIC OPERATING EXPENSES ---
+    else if (/(penyusutan|depresiasi|depreciation)/.test(n) && /(beban|biaya|expense|depr|aset|aktiva|kendaraan|mesin|bangunan|peralatan)/.test(n)) {
+      candidate = 'Beban penyusutan aset tetap';
+    } else if (/(amortisasi|amortization)/.test(n)) {
+      candidate = 'Beban amortisasi';
+    } else if (/(beban\s*upah|biaya\s*upah|\bupah\b|wages)/.test(n)) {
+      candidate = 'Beban Upah';
+    } else if (/(gaji|thr|salary|salaries|payroll|tunjangan|bonus|bpjs|lembur|pesangon|employee\s*benefit)/.test(n)) {
+      candidate = 'Beban Gaji';
+    } else if (/(sewa|rent|rental|lease)/.test(n) && !/(dibayar\s*di\s*muka|prepaid|pendapatan|income)/.test(n)) {
+      candidate = 'Beban Sewa';
+    } else if (/(bongkar\s*muat|freight|delivery|ekspedisi|pengiriman|shipping|ongkos\s*kirim|angkut|kargo)/.test(n)) {
+      candidate = 'Beban Bongkar Muat';
+    } else if (/(pemeliharaan|perbaikan|maintenance|repair|servis|service\s*kendaraan)/.test(n)) {
+      candidate = 'Beban pemeliharaan aset tetap';
+    } else if (/(listrik|air|pdam|internet|telepon|telpon|utilitas|utilities|electricity|water|telecom|wifi|pulsa)/.test(n)) {
+      candidate = 'Beban Utilitas';
+    } else if (/(profesional|konsultan|audit|legal|notaris|jasa\s*(hukum|akuntansi|pajak|konsultan)|professional\s*fee|consulting)/.test(n)) {
+      candidate = 'Beban Profesional';
+    } else if (/(konsumsi|makan|minum|meals|pantry|catering)/.test(n)) {
+      candidate = 'Beban Konsumsi';
+    } else if (/(entertain|jamuan|representasi)/.test(n)) {
+      candidate = 'Beban entertain';
+    } else if (/(perjalanan\s*dinas|travel|tiket|hotel|akomodasi)/.test(n)) {
+      candidate = 'Beban perjalanan dinas';
+    } else if (/(transport|bensin|bbm|tol|parkir|fuel|parking)/.test(n)) {
+      candidate = 'Beban transportasi';
+    } else if (/(pos\b|materai|paket|kurir|postage|stamp|courier)/.test(n)) {
+      candidate = 'Beban paket, pos dan materai';
+    } else if (/(kebersihan|keamanan|security|cleaning|satpam|iuran\s*lingkungan)/.test(n)) {
+      candidate = 'Beban kebersihan dan keamanan';
+    } else if (/(perijinan|perizinan|izin|lisensi|license|permit)/.test(n)) {
+      candidate = 'Beban perijinan';
+    } else if (/(sumbangan|donasi|donation|charity|csr)/.test(n)) {
+      candidate = 'Beban sumbangan';
+    } else if (/(perlengkapan\s*kantor|\batk\b|office\s*supplies|stationery|alat\s*tulis)/.test(n)) {
+      candidate = 'Beban perlengkapan kantor';
+    } else if (/(administrasi\s*dan|rumah\s*tangga|\brtk\b|office\s*expense|general\s*admin)/.test(n)) {
+      candidate = 'Beban Administrasi dan rumah tangga kantor';
+    }
+    // --- K. P&L: OTHER INCOME / EXPENSE ---
+    else if (/(bunga\s*bank|jasa\s*giro|interest\s*income|pendapatan\s*bunga|bunga\s*deposito)/.test(n) && !/(beban|biaya|expense)/.test(n)) {
+      candidate = 'Pendapatan Bunga Bank';
+    } else if (/(bunga|interest)/.test(n) && /(beban|biaya|expense|pinjaman|loan|bank|kredit)/.test(n)) {
+      candidate = 'Beban Bunga Bank';
+    } else if (/(admin.*bank|biaya\s*bank|bank\s*charge|bank\s*fee|provisi\s*bank|biaya\s*transfer|biaya\s*materai\s*bank)/.test(n)) {
+      candidate = 'Beban Administrasi Bank';
+    } else if (/(beban\s*pajak|biaya\s*pajak|tax\s*expense|pbb|pajak\s*kendaraan|stnk|sanksi\s*pajak)/.test(n)) {
+      candidate = 'Beban pajak';
+    } else if (/(beban|biaya|expense|asuransi|insurance|promosi|iklan|marketing|advertising)/.test(n)) {
+      candidate = 'Beban Umum dan Administrasi Lain';
+    } else if (/(pendapatan\s*lain|penghasilan\s*lain|other\s*income|selisih\s*kurs|forex)/.test(n)) {
+      candidate = 'Pendapatan Bunga Bank';
+    }
   }
 
-  // Jika ada konsistensi FS (mis. prefix 5 sudah masuk PL, jangan pernah jatuhkan ke BS/Aset)
+  // Ensure FS consistency if allowedFs is provided
   if (candidate && allowedFs) {
     const catFs = getCategoryFs(candidate);
     if (catFs && catFs !== allowedFs) candidate = '';
@@ -267,38 +355,23 @@ export function inferPenggolongan(kode, nama, allowedFs = null) {
   if (candidate) return candidate;
   if (!k) return '';
 
-  // 2. Fallback spesifik berdasarkan kode akun jika nama akun belum cukup jelas
+  // 2. High-precision multi-digit CoA prefix fallback ONLY (no blind 1-digit dumping into Aset Tetap!)
   if (allowedFs !== 'PL') {
-    if (k.startsWith('11.01') || k.startsWith('101') || k.startsWith('111')) return 'Kas dan setara kas';
-    if (k.startsWith('11.02') || k.startsWith('121') || k.startsWith('122')) return 'Piutang usaha';
-    if (k.startsWith('141') || k.startsWith('11.05')) return 'Persediaan';
-    if (k.startsWith('151')) return 'Biaya Dibayar Di muka';
-    if (k.startsWith('161') || k.startsWith('162')) return 'Pajak dibayar di muka';
-    if (k.startsWith('181') || k.startsWith('182') || k.startsWith('12.9')) return 'Akumulasi Penyusutan Aset Tetap';
-    if (k.startsWith('12.') || k.startsWith('171') || k.startsWith('172')) return 'Aset Tetap';
-    if (k.startsWith('201') || k.startsWith('202') || k.startsWith('21.01')) return 'Hutang Usaha';
-    if (k.startsWith('203') || k.startsWith('21.02')) return 'Hutang Bank';
-    if (k.startsWith('221') || k.startsWith('222') || k.startsWith('223') || k.startsWith('224') || k.startsWith('225') || k.startsWith('21.03')) return 'Hutang Pajak';
-    if (k.startsWith('211')) return 'Biaya yang masih harus dibayar';
-    if (k.startsWith('301') || k.startsWith('31.01')) return 'Modal Saham';
-    if (k.startsWith('311') || k.startsWith('31.02')) return 'Laba Ditahan';
-    if (k.startsWith('312') || k.startsWith('31.03')) return 'Laba Berjalan';
+    if (/^(11\.01|1-11|101|111)/.test(k)) return 'Kas dan setara kas';
+    if (/^(11\.02|1-12|121|122)/.test(k)) return 'Piutang usaha';
+    if (/^(11\.05|1-14|141)/.test(k)) return 'Persediaan';
+    if (/^(11\.06|11\.07|151)/.test(k)) return 'Biaya Dibayar Di muka';
+    if (/^(11\.08|161|162)/.test(k)) return 'Pajak dibayar di muka';
+    if (/^(12\.02|12\.9|181|182)/.test(k)) return 'Akumulasi Penyusutan Aset Tetap';
+    if (/^(12\.01|171|172)/.test(k)) return 'Aset Tetap';
+    if (/^(21\.01|201|202)/.test(k)) return 'Hutang Usaha';
+    if (/^(21\.02|203)/.test(k)) return 'Hutang Bank';
+    if (/^(21\.03|21\.06|221|222|223|224|225)/.test(k)) return 'Hutang Pajak';
+    if (/^(21\.04|21\.05|211)/.test(k)) return 'Biaya yang masih harus dibayar';
+    if (/^(31\.01|301)/.test(k)) return 'Modal Saham';
+    if (/^(31\.02|311)/.test(k)) return 'Laba Ditahan';
+    if (/^(31\.03|312)/.test(k)) return 'Laba Berjalan';
   }
-
-  // 3. Fallback digit pertama nomor akun (mis. 1xxx pasti Aset, 2xxx pasti Hutang, dst.)
-  if (allowedFs === 'PL') {
-    if (k.startsWith('4')) return 'Penjualan';
-    if (k.startsWith('5')) return 'Beban Pokok Penjualan';
-    if (k.startsWith('8')) return 'Pendapatan Bunga Bank';
-    return 'Beban Umum dan Administrasi Lain';
-  }
-  if (k.startsWith('1')) return 'Aset Tetap';
-  if (k.startsWith('2')) return 'Hutang Usaha';
-  if (k.startsWith('3')) return 'Modal Saham';
-  if (k.startsWith('4')) return 'Penjualan';
-  if (k.startsWith('5')) return 'Beban Pokok Penjualan';
-  if (k.startsWith('6') || k.startsWith('7') || k.startsWith('9')) return 'Beban Umum dan Administrasi Lain';
-  if (k.startsWith('8')) return 'Pendapatan Bunga Bank';
   return '';
 }
 
@@ -992,19 +1065,8 @@ export function computeTrialBalanceClient(glRows, overrides = {}, priorTb = {}) 
     if (catSec) prefixSecCounts[d][catSec] = (prefixSecCounts[d][catSec] || 0) + weight;
   }
   const prefixFs = {};
-  const prefixDefaultCat = {};
-  const SECTION_FALLBACK_DESC = {
-    ASSET: 'Aset Tetap', ASSET_FIXED: 'Aset Tetap', LIABILITY: 'Hutang Usaha',
-    EQUITY: 'Modal Saham', EQUITY_CURRENT: 'Modal Saham',
-    REVENUE: 'Penjualan', COGS: 'Beban Pokok Penjualan',
-    OPEX: 'Beban Umum dan Administrasi Lain', OTHER: 'Pendapatan Bunga Bank',
-  };
   for (const [d, cnt] of Object.entries(prefixCounts)) {
     prefixFs[d] = cnt.PL > cnt.BS ? 'PL' : (cnt.BS > cnt.PL ? 'BS' : (/[456789]/.test(d) ? 'PL' : 'BS'));
-    const secs = Object.entries(prefixSecCounts[d] || {})
-      .filter(([sec]) => (BS_SECTIONS.has(sec) ? 'BS' : 'PL') === prefixFs[d])
-      .sort((a, b) => b[1] - a[1]);
-    if (secs.length) prefixDefaultCat[d] = SECTION_FALLBACK_DESC[secs[0][0]] || '';
   }
 
   const tbRows = []; const unmapped = []; const nameConflicts = [];
@@ -1022,10 +1084,21 @@ export function computeTrialBalanceClient(glRows, overrides = {}, priorTb = {}) 
     const nama = String(ov.nama_akun || pr.nama_akun || mostFreq || base.nama_akun || `Akun ${kode}`).trim();
     const d = kode[0];
     const allowedFs = prefixFs[d] || null;
-    let penggolongan = String(ov.penggolongan || pr.penggolongan || '').trim();
-    if (!penggolongan) {
+    let penggolongan = '';
+    let mappingConfidence = 'unmapped';
+    if (ov.penggolongan && String(ov.penggolongan).trim()) {
+      penggolongan = String(ov.penggolongan).trim();
+      mappingConfidence = 'override';
+    } else if (pr.penggolongan && String(pr.penggolongan).trim()) {
+      penggolongan = String(pr.penggolongan).trim();
+      mappingConfidence = 'ref';
+    } else {
       const byName = inferPenggolongan('', nama, allowedFs);
-      penggolongan = byName || prefixDefaultCat[d] || inferPenggolongan(kode, nama, allowedFs);
+      const byCode = byName || inferPenggolongan(kode, nama, allowedFs);
+      if (byCode) {
+        penggolongan = byCode;
+        mappingConfidence = byName ? 'high' : 'low';
+      }
     }
     let fs = String(ov.fs || pr.fs || getCategoryFs(penggolongan) || allowedFs || base.fs || inferFsType(kode, nama)).trim();
     if (fs !== 'BS' && fs !== 'PL') fs = inferFsType(kode, nama);
@@ -1040,7 +1113,7 @@ export function computeTrialBalanceClient(glRows, overrides = {}, priorTb = {}) 
     tbRows.push({
       kode_akun: kode, nama_akun: nama, fs, saldo_awal: saldoAwal, debit: base.debit, kredit: base.kredit,
       saldo_before_aje: saldoBefore, aje, saldo_after_aje: saldoAfter, note: ov.note || '',
-      penggolongan, nde_c: base.nde_c, nde_a: base.nde_a, has_name_conflict: variants.length > 1,
+      penggolongan, mapping_confidence: mappingConfidence, nde_c: base.nde_c, nde_a: base.nde_a, has_name_conflict: variants.length > 1,
     });
     sumAwal += saldoAwal; sumDebit += base.debit; sumKredit += base.kredit;
     sumBefore += saldoBefore; sumAje += aje; sumAfter += saldoAfter;
@@ -1090,7 +1163,7 @@ function inferCustomCategorySpec(name, tbRows) {
   return { section: 'OPEX', sign: 1 };
 }
 
-export function computeWorkingPaperClient(tbRows, glRows, pph22 = 0, pph23 = 0, pph25 = 0, priorMode = 'A', priorWpYears = [], priorWpRows = [], langPref = 'auto') {
+export function computeWorkingPaperClient(tbRows, glRows, pph22 = 0, pph23 = 0, pph25 = 0, priorMode = 'A', priorWpYears = [], priorWpRows = [], langPref = 'auto', wpSptOverrides = {}) {
   const lang = (langPref === 'en' || langPref === 'id') ? langPref : detectLanguage(glRows.length ? glRows : tbRows);
   const histMap = {};
   for (const r of priorWpRows) histMap[String(r.description || '').trim().toLowerCase()] = r;
@@ -1130,8 +1203,8 @@ export function computeWorkingPaperClient(tbRows, glRows, pph22 = 0, pph23 = 0, 
       hist_values: hRow.hist_values || priorWpYears.map(() => 0),
       before_aje: bVal,
       after_aje: aVal,
-      penggolongan_spt: hRow.penggolongan_spt || spec.spt,
-      display_spt: trLabel(hRow.penggolongan_spt || spec.spt, lang),
+      penggolongan_spt: String(wpSptOverrides[spec.desc] || hRow.penggolongan_spt || spec.spt).trim(),
+      display_spt: trLabel(String(wpSptOverrides[spec.desc] || hRow.penggolongan_spt || spec.spt).trim(), lang),
     };
   });
 
@@ -1213,14 +1286,16 @@ export function computeFinancialStatementsClient(wpResult) {
   const bySpt = {};
   for (const l of wpResult.lines) bySpt[l.penggolongan_spt] = (bySpt[l.penggolongan_spt] || 0) + toFloat(l.after_aje);
 
-  const customAssetCur = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'ASSET').map((l) => l.penggolongan_spt);
-  const customAssetFix = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'ASSET_FIXED').map((l) => l.penggolongan_spt);
-  const customLiab = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'LIABILITY').map((l) => l.penggolongan_spt);
-  const customEq = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'EQUITY').map((l) => l.penggolongan_spt);
-  const customOpex = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'OPEX').map((l) => l.penggolongan_spt);
-  const customOther = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'OTHER').map((l) => l.penggolongan_spt);
-  const customRev = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'REVENUE').map((l) => l.penggolongan_spt);
-  const customCogs = (wpResult.lines || []).filter((l) => l.is_custom && l.section === 'COGS').map((l) => l.penggolongan_spt);
+  const stdSet = new Set(SPT_CAPTION_OPTIONS);
+  const uniqCustom = (sec) => [...new Set((wpResult.lines || []).filter((l) => l.section === sec && l.penggolongan_spt && !stdSet.has(l.penggolongan_spt)).map((l) => l.penggolongan_spt))];
+  const customAssetCur = uniqCustom('ASSET');
+  const customAssetFix = uniqCustom('ASSET_FIXED');
+  const customLiab = uniqCustom('LIABILITY');
+  const customEq = uniqCustom('EQUITY');
+  const customOpex = uniqCustom('OPEX');
+  const customOther = uniqCustom('OTHER');
+  const customRev = uniqCustom('REVENUE');
+  const customCogs = uniqCustom('COGS');
 
   const aktivaLancar = [...BS_LEFT_CURRENT, ...customAssetCur].map((c) => ({ key: c, label: trLabel(c, lang), amount: bySpt[c] || 0 }));
   const aktivaTetap = [...BS_LEFT_FIXED, ...customAssetFix].map((c) => ({ key: c, label: trLabel(c, lang), amount: bySpt[c] || 0 }));
@@ -1286,46 +1361,243 @@ export function computeFinancialStatementsClient(wpResult) {
   };
 }
 
-export async function parseFaWorkbookClient(arrayBuffer) {
-  const wb = readXlsxFast(arrayBuffer);
-  const ws = wb.Sheets.FA || wb.Sheets[wb.SheetNames[0]];
-  if (!ws) return [];
-  const rows = sheetToRows(ws);
-  let hdrIdx = -1;
-  for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const joined = (rows[i] || []).map((c) => String(c || '').toUpperCase()).join(' ');
-    if (joined.includes('KETERANGAN') && (joined.includes('HARGA PEROLEHAN') || joined.includes('GOLONGAN'))) {
-      hdrIdx = i;
-      break;
+function inferFiscalGroupFromRow(golVal, yearsVal, rateVal, mappingStr = '', ketStr = '') {
+  const g = String(golVal ?? '').trim().toLowerCase();
+  const txt = `${mappingStr} ${ketStr}`.toLowerCase();
+  if (/non[\s-]*permanen|tidak\s*permanen|semi\s*permanen/.test(g) || /non[\s-]*permanen|tidak\s*permanen/.test(txt)) return 'Bangunan Non-Permanen';
+  if (/bangunan|gedung|building|permanen/.test(g) || /bangunan|gedung|building/.test(txt)) return 'Bangunan Permanen';
+  if (/gol(ongan)?\s*4|\b4\b/.test(g)) return 'Golongan 4';
+  if (/gol(ongan)?\s*3|\b3\b/.test(g)) return 'Golongan 3';
+  if (/gol(ongan)?\s*2|\b2\b/.test(g)) return 'Golongan 2';
+  if (/gol(ongan)?\s*1|\b1\b/.test(g)) return 'Golongan 1';
+
+  const yrs = toFloat(yearsVal);
+  if (yrs > 0) {
+    if (yrs <= 4) return 'Golongan 1';
+    if (yrs <= 8) return 'Golongan 2';
+    if (yrs <= 16) return 'Golongan 3';
+    return /bangunan|gedung|building/.test(txt) ? 'Bangunan Permanen' : 'Golongan 4';
+  }
+  const rt = toFloat(rateVal);
+  const normRate = rt > 1 ? rt / 100 : rt;
+  if (normRate > 0) {
+    if (Math.abs(normRate - 0.25) < 0.02) return 'Golongan 1';
+    if (Math.abs(normRate - 0.125) < 0.02) return 'Golongan 2';
+    if (Math.abs(normRate - 0.0625) < 0.015) return 'Golongan 3';
+    if (Math.abs(normRate - 0.05) < 0.01) return /bangunan|gedung|building/.test(txt) ? 'Bangunan Permanen' : 'Golongan 4';
+    if (Math.abs(normRate - 0.10) < 0.01) return 'Bangunan Non-Permanen';
+  }
+  if (/kendaraan|mobil|motor|truk|vehicle|mesin|machinery|furniture/.test(txt)) return 'Golongan 2';
+  return 'Golongan 1';
+}
+
+function analyzeFaSheet(rows, sheetName = '') {
+  const maxScan = Math.min(rows.length, 25);
+  const maxCols = Math.max(...rows.slice(0, Math.min(rows.length, 60)).map((r) => (r || []).length), 0);
+
+  const aliases = {
+    mapping: ['mapping', 'kelompok', 'kategori', 'category', 'jenis aset', 'group', 'code', 'kode'],
+    keterangan: ['keterangan', 'nama aset', 'nama aktiva', 'description', 'asset name', 'uraian', 'item', 'nama barang', 'asset'],
+    tanggal: ['waktu perolehan', 'tgl perolehan', 'tanggal perolehan', 'acq. date', 'acq date', 'acquisition date', 'purchase date', 'tgl beli', 'tanggal', 'date'],
+    cost: ['harga perolehan', 'nilai perolehan', 'acquisition cost', 'harga beli', 'nilai aset', 'original cost', 'cost'],
+    golongan: ['golongan', 'gol', 'kelompok fiskal', 'tax group'],
+    masa: ['masa manfaat', 'useful life', 'umur ekonomis', 'umur', 'life', 'year'],
+    tarif: ['tarif', 'rate', '%'],
+    bulan: ['bulan perolehan', 'bln perolehan', 'bulan', 'month'],
+    tahun: ['tahun perolehan', 'thn perolehan', 'acq year'],
+    beda: ['beda tetap', 'koreksi fiskal', 'permanent diff'],
+  };
+
+  let bestHdrIdx = -1;
+  let bestScore = -1;
+  let bestColMap = {};
+
+  for (let i = 0; i < maxScan; i++) {
+    const r0 = rows[i] || [];
+    const r1 = rows[i + 1] || [];
+    const combined = Array.from({ length: maxCols }, (_, c) =>
+      `${String(r0[c] ?? '').trim()} ${String(r1[c] ?? '').trim()}`.trim().toLowerCase().replace(/\s+/g, ' ')
+    );
+    const single = Array.from({ length: maxCols }, (_, c) =>
+      String(r0[c] ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+    );
+
+    const colMap = {};
+    let score = 0;
+    for (const [key, pats] of Object.entries(aliases)) {
+      let found = -1;
+      for (const p of pats) {
+        const idx = combined.findIndex((h, c) => h && h.includes(p) && !Object.values(colMap).includes(c));
+        if (idx >= 0) {
+          if (key === 'tahun' && /berakhir|end/.test(combined[idx])) continue;
+          if (key === 'cost' && /buku|nbv|akumulasi|penyusutan|depreciation/.test(combined[idx])) continue;
+          if (key === 'masa' && /berakhir|perolehan|end/.test(combined[idx])) continue;
+          found = idx;
+          break;
+        }
+      }
+      if (found < 0) {
+        for (const p of pats) {
+          const idx = single.findIndex((h, c) => h && h.includes(p) && !Object.values(colMap).includes(c));
+          if (idx >= 0) {
+            if (key === 'tahun' && /berakhir|end/.test(single[idx])) continue;
+            if (key === 'cost' && /buku|nbv|akumulasi|penyusutan|depreciation/.test(single[idx])) continue;
+            if (key === 'masa' && /berakhir|perolehan|end/.test(single[idx])) continue;
+            found = idx;
+            break;
+          }
+        }
+      }
+      if (found >= 0) {
+        colMap[key] = found;
+        score += (key === 'keterangan' || key === 'cost' || key === 'tanggal') ? 3 : 1;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestHdrIdx = i;
+      bestColMap = colMap;
     }
   }
-  if (hdrIdx < 0) return [];
-  const hdr = rows[hdrIdx].map((c) => String(c || '').trim().toUpperCase());
-  const findCol = (pats) => hdr.findIndex((h) => pats.some((p) => h.includes(p)));
-  const cMap = findCol(['MAPPING']);
-  const cKet = findCol(['KETERANGAN', 'NAMA ASET']);
-  const cTgl = findCol(['WAKTU PEROLEHAN', 'TANGGAL']);
-  const cCost = findCol(['HARGA PEROLEHAN', 'COST']);
-  const cGol = findCol(['GOLONGAN']);
-  const cBeda = findCol(['BEDA TETAP']);
+
+  let dataStart = bestHdrIdx >= 0 ? bestHdrIdx + 1 : 0;
+  if (bestHdrIdx >= 0 && rows[bestHdrIdx + 1]) {
+    const nxtJoined = (rows[bestHdrIdx + 1] || []).map((c) => String(c || '').toLowerCase()).join(' ');
+    if (/(perolehan|manfaat|golongan|tarif|metode|penyusutan|rate|cost|date)/.test(nxtJoined)) {
+      dataStart = bestHdrIdx + 2;
+    }
+  }
+
+  const sampleData = rows.slice(dataStart, Math.min(rows.length, dataStart + 80));
+  if (bestColMap.tanggal === undefined || bestColMap.cost === undefined || bestColMap.keterangan === undefined) {
+    const colStats = Array.from({ length: maxCols }, (_, c) => ({
+      c, dates: 0, bigNums: 0, maxNum: 0, texts: 0, avgLen: 0, totalLen: 0,
+    }));
+    for (const row of sampleData) {
+      if (!row) continue;
+      const joined = row.map((v) => String(v || '').toUpperCase()).join(' ');
+      if (/\b(TOTAL|JUMLAH|SUBTOTAL)\b/.test(joined)) continue;
+      for (let c = 0; c < maxCols; c++) {
+        const v = row[c];
+        if (v === null || v === undefined || String(v).trim() === '') continue;
+        const st = colStats[c];
+        if (parseExcelDate(v)) st.dates++;
+        else if (typeof v === 'number' || /^[\d.,\-\s()]+$/.test(String(v).trim())) {
+          const num = toFloat(v);
+          if (num >= 100000) {
+            st.bigNums++;
+            if (num > st.maxNum) st.maxNum = num;
+          }
+        } else {
+          const s = String(v).trim();
+          if (s.length >= 2 && !/^(no|rp|idr|straight|garis)/i.test(s)) {
+            st.texts++;
+            st.totalLen += s.length;
+          }
+        }
+      }
+    }
+    colStats.forEach((st) => { st.avgLen = st.texts ? st.totalLen / st.texts : 0; });
+
+    if (bestColMap.tanggal === undefined) {
+      const dCol = [...colStats].filter((s) => s.dates >= 1).sort((a, b) => b.dates - a.dates)[0];
+      if (dCol) bestColMap.tanggal = dCol.c;
+    }
+    if (bestColMap.cost === undefined) {
+      const cCol = [...colStats]
+        .filter((s) => s.bigNums >= 1 && s.c !== bestColMap.tanggal)
+        .sort((a, b) => (b.bigNums - a.bigNums) || (a.c - b.c))[0];
+      if (cCol) bestColMap.cost = cCol.c;
+    }
+    if (bestColMap.keterangan === undefined) {
+      const tCol = [...colStats]
+        .filter((s) => s.texts >= 1 && s.c !== bestColMap.tanggal && s.c !== bestColMap.cost && s.c !== bestColMap.mapping)
+        .sort((a, b) => (b.texts * Math.min(b.avgLen, 25)) - (a.texts * Math.min(a.avgLen, 25)))[0];
+      if (tCol) bestColMap.keterangan = tCol.c;
+    }
+  }
 
   const assets = [];
-  for (let r = hdrIdx + 1; r < rows.length; r++) {
+  let currentCategory = '';
+  for (let r = dataStart; r < rows.length; r++) {
     const row = rows[r] || [];
-    const ket = cKet >= 0 ? String(row[cKet] || '').trim() : '';
-    const cost = cCost >= 0 ? toFloat(row[cCost]) : 0;
-    if (!ket && cost === 0) continue;
-    if (ket.toUpperCase().startsWith('TOTAL') || ket.toUpperCase().startsWith('JUMLAH')) continue;
+    const nonEmpty = row.filter((v) => v !== null && v !== undefined && String(v).trim() !== '');
+    if (!nonEmpty.length) continue;
+    const rowJoinedUpper = nonEmpty.map((v) => String(v).trim().toUpperCase()).join(' ');
+    if (/\b(TOTAL|JUMLAH|SUBTOTAL|GRAND TOTAL)\b/.test(rowJoinedUpper)) continue;
+
+    const mapCell = bestColMap.mapping !== undefined ? String(row[bestColMap.mapping] ?? '').trim() : '';
+    const ketCell = bestColMap.keterangan !== undefined ? String(row[bestColMap.keterangan] ?? '').trim() : '';
+    const cost = bestColMap.cost !== undefined ? toFloat(row[bestColMap.cost]) : 0;
+    let tgl = bestColMap.tanggal !== undefined ? parseExcelDate(row[bestColMap.tanggal]) : null;
+    if (!tgl && bestColMap.tahun !== undefined) {
+      const thn = Math.floor(toFloat(row[bestColMap.tahun]));
+      const bln = bestColMap.bulan !== undefined ? Math.max(1, Math.min(12, Math.floor(toFloat(row[bestColMap.bulan]) || 1))) : 1;
+      if (thn >= 1980 && thn <= 2100) tgl = `${thn}-${String(bln).padStart(2, '0')}-01`;
+    }
+
+    if (cost === 0 && !tgl && (mapCell || ketCell)) {
+      const catCandidate = mapCell || ketCell;
+      if (catCandidate.length >= 3 && !/^\d+$/.test(catCandidate)) {
+        currentCategory = catCandidate;
+      }
+      continue;
+    }
+
+    if (cost <= 0) continue;
+
+    const finalMapping = mapCell || currentCategory || 'Aset Tetap';
+    const finalKet = ketCell || mapCell || currentCategory || 'Aset Tetap';
+    const gol = inferFiscalGroupFromRow(
+      bestColMap.golongan !== undefined ? row[bestColMap.golongan] : '',
+      bestColMap.masa !== undefined ? row[bestColMap.masa] : '',
+      bestColMap.tarif !== undefined ? row[bestColMap.tarif] : '',
+      finalMapping,
+      finalKet
+    );
+    const beda = bestColMap.beda !== undefined ? toFloat(row[bestColMap.beda]) : 0;
+
     assets.push({
-      mapping: cMap >= 0 && row[cMap] ? String(row[cMap]).trim() : 'Aset Tetap',
-      keterangan: ket || 'Aset Tetap',
-      waktu_perolehan: cTgl >= 0 ? parseExcelDate(row[cTgl]) : '2025-01-01',
-      harga_perolehan: cost,
-      golongan: cGol >= 0 && row[cGol] ? String(row[cGol]).trim() : 'Golongan 1',
-      beda_tetap: cBeda >= 0 ? toFloat(row[cBeda]) : 0,
+      mapping: finalMapping,
+      keterangan: finalKet,
+      waktu_perolehan: tgl || '2025-01-01',
+      harga_perolehan: Math.round(cost * 100) / 100,
+      golongan: gol,
+      beda_tetap: Math.round(beda * 100) / 100,
     });
   }
-  return assets;
+
+  const nameBonus = /^(fa|at|aset\s*tetap|aktiva\s*tetap|fixed\s*asset|daftar\s*aset|penyusutan)$/i.test(sheetName.trim()) ? 20
+    : /(aset|aktiva|asset|depr|penyusutan|\bfa\b|\bat\b)/i.test(sheetName) ? 8 : 0;
+  return {
+    sheetName,
+    hdrIdx: bestHdrIdx,
+    colMap: bestColMap,
+    assets,
+    score: nameBonus + bestScore + Math.min(assets.length * 2, 20),
+  };
+}
+
+export async function inspectFaWorkbookClient(arrayBuffer) {
+  const wb = readXlsxFast(arrayBuffer);
+  const results = wb.SheetNames.map((name) => {
+    const rows = sheetToRows(wb.Sheets[name]);
+    return analyzeFaSheet(rows, name);
+  }).sort((a, b) => b.score - a.score);
+  return {
+    sheets: results,
+    best: results.find((r) => r.assets.length > 0) || results[0] || null,
+  };
+}
+
+export async function parseFaWorkbookClient(arrayBuffer, preferredSheet = null) {
+  const inspected = await inspectFaWorkbookClient(arrayBuffer);
+  if (preferredSheet) {
+    const found = inspected.sheets.find((s) => s.sheetName === preferredSheet);
+    if (found) return found.assets;
+  }
+  return inspected.best ? inspected.best.assets : [];
 }
 
 export async function inspectTbWorkbookClient(arrayBuffer) {

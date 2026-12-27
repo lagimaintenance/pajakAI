@@ -6,7 +6,7 @@ import {
 } from './excelStyles.js';
 import {
   BS_LEFT_CURRENT, BS_LEFT_FIXED, BS_RIGHT_EQUITY, BS_RIGHT_LIAB,
-  FISCAL_CORRECTION_LINES, PL_OPEX_CAPTIONS, PL_OTHER_CAPTIONS, WP_TEMPLATE_LINES, trLabel,
+  FISCAL_CORRECTION_LINES, PL_OPEX_CAPTIONS, PL_OTHER_CAPTIONS, SPT_CAPTION_OPTIONS, WP_TEMPLATE_LINES, trLabel,
 } from './pipelineEngine.js';
 
 export async function exportPipelineExcelClient({
@@ -435,11 +435,12 @@ export async function exportPipelineExcelClient({
   autoFitColumns(wsWp);
 
   // 6. BS
-  const customLines = wpResult?.custom_lines || [];
-  const bsLeftCurCaps = [...BS_LEFT_CURRENT, ...customLines.filter((l) => l.section === 'ASSET').map((l) => l.spt)];
-  const bsLeftFixCaps = [...BS_LEFT_FIXED, ...customLines.filter((l) => l.section === 'ASSET_FIXED').map((l) => l.spt)];
-  const bsRightLiabCaps = [...BS_RIGHT_LIAB, ...customLines.filter((l) => l.section === 'LIABILITY').map((l) => l.spt)];
-  const bsRightEqCaps = [...BS_RIGHT_EQUITY, ...customLines.filter((l) => l.section === 'EQUITY').map((l) => l.spt)];
+  const stdSptSet = new Set(SPT_CAPTION_OPTIONS);
+  const uniqCustomSpt = (sec) => [...new Set((wpResult?.lines || []).filter((l) => l.section === sec && l.penggolongan_spt && !stdSptSet.has(l.penggolongan_spt)).map((l) => l.penggolongan_spt))];
+  const bsLeftCurCaps = [...BS_LEFT_CURRENT, ...uniqCustomSpt('ASSET')];
+  const bsLeftFixCaps = [...BS_LEFT_FIXED, ...uniqCustomSpt('ASSET_FIXED')];
+  const bsRightLiabCaps = [...BS_RIGHT_LIAB, ...uniqCustomSpt('LIABILITY')];
+  const bsRightEqCaps = [...BS_RIGHT_EQUITY, ...uniqCustomSpt('EQUITY')];
 
   wsBs.getCell('A1').value = { formula: 'GL!A1' }; wsBs.getCell('A1').font = FONT_TITLE;
   wsBs.getCell('A2').value = lang === 'en' ? 'STATEMENT OF FINANCIAL POSITION (BALANCE SHEET)' : 'LAPORAN POSISI KEUANGAN'; wsBs.getCell('A2').font = FONT_TITLE;
@@ -514,8 +515,8 @@ export async function exportPipelineExcelClient({
   autoFitColumns(wsBs);
 
   // 7. PL
-  const plOpexCaps = [...PL_OPEX_CAPTIONS, ...customLines.filter((l) => l.section === 'OPEX').map((l) => l.spt)];
-  const plOtherCaps = [...PL_OTHER_CAPTIONS, ...customLines.filter((l) => l.section === 'OTHER').map((l) => l.spt)];
+  const plOpexCaps = [...PL_OPEX_CAPTIONS, ...uniqCustomSpt('OPEX')];
+  const plOtherCaps = [...PL_OTHER_CAPTIONS, ...uniqCustomSpt('OTHER')];
 
   wsPl.getCell('A1').value = { formula: 'BS!A1' }; wsPl.getCell('A1').font = FONT_TITLE;
   wsPl.getCell('A2').value = lang === 'en' ? 'STATEMENT OF PROFIT OR LOSS' : 'LAPORAN LABA RUGI'; wsPl.getCell('A2').font = FONT_TITLE;

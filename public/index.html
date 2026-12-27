@@ -15,172 +15,335 @@
   </script>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --border: #dfe4ec;
-      --text: #111827;
-      --muted: #6b7280;
-      --primary: #1d4ed8;
-      --primary-hover: #1e40af;
-      --success-bg: #ecfdf5;
-      --success-border: #a7f3d0;
-      --success-text: #065f46;
-      --warn-bg: #fffbeb;
-      --warn-border: #fde68a;
-      --warn-text: #92400e;
-      --err-bg: #fef2f2;
-      --err-border: #fecaca;
-      --err-text: #991b1b;
-      --info-bg: #eff6ff;
-      --info-border: #bfdbfe;
-      --info-text: #1e40af;
+      --bg: #0B0F14;
+      --surface: #131922;
+      --surface-2: #1A222E;
+      --border: #243040;
+      --text: #F1F5F9;
+      --muted: #8B98A8;
+      --primary: #10B981;
+      --primary-hover: #059669;
+      --primary-soft: rgba(16, 185, 129, 0.14);
+      --success-bg: rgba(16, 185, 129, 0.12);
+      --success-border: rgba(16, 185, 129, 0.35);
+      --success-text: #34D399;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --warn-text: #FBBF24;
+      --err-bg: rgba(239, 68, 68, 0.12);
+      --err-border: rgba(239, 68, 68, 0.35);
+      --err-text: #F87171;
+      --info-bg: rgba(59, 130, 246, 0.12);
+      --info-border: rgba(59, 130, 246, 0.35);
+      --info-text: #60A5FA;
       --radius: 12px;
     }
 
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.45;
+      min-height: 100vh;
     }
-    .container { max-width: 1220px; margin: 0 auto; padding: 24px 20px 56px; }
-    header {
-      display: flex; justify-content: space-between; align-items: flex-end;
-      flex-wrap: wrap; gap: 16px; margin-bottom: 20px;
+    .container { max-width: 1260px; margin: 0 auto; padding: 20px 20px 56px; }
+
+    /* ====== HOME 3-ICON LAUNCHER ====== */
+    .home-launcher {
+      min-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      padding: 24px;
     }
-    h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
-    .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
-    h2 { font-size: 1.12rem; margin: 0 0 12px; }
-    h3 { font-size: 0.98rem; margin: 0 0 10px; }
+    .home-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      opacity: 0.92;
+    }
+    .home-brand-dot {
+      width: 10px; height: 10px; border-radius: 999px;
+      background: var(--primary);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.7);
+    }
+    .launcher-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(170px, 210px));
+      gap: 20px;
+    }
+    @media (max-width: 680px) {
+      .launcher-grid { grid-template-columns: 1fr; width: 100%; max-width: 260px; }
+    }
+    .launcher-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 34px 20px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+      color: var(--text);
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .launcher-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--primary);
+      background: var(--surface-2);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(16, 185, 129, 0.25);
+    }
+    .launcher-icon {
+      width: 56px; height: 56px; border-radius: 14px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: grid; place-items: center;
+    }
+    .launcher-icon svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .launcher-label { font-size: 0.96rem; font-weight: 600; letter-spacing: -0.01em; }
+
+    /* ====== MINIMAL WORKSPACE TOPBAR ====== */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px; padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); display: grid; place-items: center; cursor: pointer;
+      transition: 0.15s;
+    }
+    .icon-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--surface-2); }
+    .icon-btn svg, .btn svg, .mode-tab svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .brand-mini { font-size: 0.98rem; font-weight: 700; letter-spacing: 0.02em; }
 
     .mode-tabs {
-      display: inline-flex; background: #e2e8f0; border-radius: 10px; padding: 4px; gap: 4px;
+      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 3px; gap: 3px;
     }
     .mode-tab {
-      border: none; background: transparent; padding: 8px 16px; border-radius: 8px;
-      font-size: 0.9rem; font-weight: 600; color: #475569; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 7px;
+      border: none; background: transparent; padding: 7px 13px; border-radius: 7px;
+      font-size: 0.84rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: 0.15s;
     }
-    .mode-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .mode-tab:hover { color: var(--text); }
+    .mode-tab.active { background: var(--primary-soft); color: var(--primary); }
 
+    h2 { font-size: 1rem; margin: 0 0 12px; font-weight: 600; }
+    h3 { font-size: 0.9rem; margin: 0 0 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* ====== STEPPER ====== */
     .stepper {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 20px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px;
     }
-    @media (max-width: 820px) { .stepper { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
     .step-btn {
       display: flex; align-items: center; gap: 10px; text-align: left;
       background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px 12px; cursor: pointer; transition: all 0.15s;
+      padding: 9px 12px; cursor: pointer; transition: 0.15s; color: var(--text);
     }
-    .step-btn.active { border-color: var(--primary); background: #eff6ff; box-shadow: 0 0 0 2px rgba(29,78,216,0.12); }
-    .step-btn.done { border-color: #6ee7b7; }
+    .step-btn:hover { border-color: #36475E; }
+    .step-btn.active { border-color: var(--primary); background: var(--primary-soft); }
+    .step-btn.done { border-color: rgba(16, 185, 129, 0.45); }
     .step-num {
-      width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center;
-      font-size: 0.8rem; font-weight: 700; background: #e2e8f0; color: #334155; flex-shrink: 0;
+      width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
+      font-size: 0.78rem; font-weight: 700; background: var(--surface-2); color: var(--muted); flex-shrink: 0;
     }
-    .step-btn.active .step-num { background: var(--primary); color: #fff; }
-    .step-btn.done .step-num { background: #059669; color: #fff; }
-    .step-title { font-size: 0.84rem; font-weight: 600; color: var(--text); }
-    .step-sub { font-size: 0.74rem; color: var(--muted); }
+    .step-btn.active .step-num, .step-btn.done .step-num { background: var(--primary); color: #04130C; }
+    .step-title { font-size: 0.84rem; font-weight: 600; }
 
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 20px; box-shadow: 0 1px 3px rgba(17,24,39,0.04); margin-bottom: 18px;
+      padding: 16px 18px; margin-bottom: 14px;
     }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    @media (max-width: 820px) {
-      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .sub-box {
+      padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
     }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
 
-    label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 5px; }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
     input[type="text"], input[type="number"], input[type="date"], select {
       width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-      font-size: 0.9rem; color: var(--text); background: #fff;
+      font-size: 0.86rem; color: var(--text); background: #0D1219;
     }
-    input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(29,78,216,0.12); }
-    .hint { margin-top: 4px; font-size: 0.76rem; color: var(--muted); }
+    input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18); }
+    input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hint { margin-top: 4px; font-size: 0.75rem; color: var(--muted); }
 
     .dropzone {
-      border: 2px dashed #cbd5e1; border-radius: var(--radius); padding: 24px 18px;
-      text-align: center; background: #f8fafc; cursor: pointer; transition: 0.15s;
+      border: 1.5px dashed #334358; border-radius: var(--radius); padding: 26px 18px;
+      text-align: center; background: #0E141C; cursor: pointer; transition: 0.15s;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
     }
-    .dropzone.dragover { border-color: var(--primary); background: #eff6ff; }
-    .dropzone-title { font-weight: 600; margin-bottom: 4px; }
-    .dropzone-sub { font-size: 0.82rem; color: var(--muted); }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: var(--primary-soft); }
+    .dropzone svg { width: 26px; height: 26px; stroke: var(--primary); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .dropzone-title { font-weight: 600; font-size: 0.9rem; }
+    .dropzone-sub { font-size: 0.76rem; color: var(--muted); }
 
-    .file-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .file-list { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
     .file-chip {
-      display: inline-flex; align-items: center; gap: 8px; background: #f1f5f9;
-      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem;
+      display: inline-flex; align-items: center; gap: 8px; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.78rem;
     }
     .file-chip button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
+    .file-chip button:hover { color: var(--err-text); }
 
-    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem;
-      font-weight: 600; cursor: pointer; transition: 0.15s;
+      border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.84rem;
+      font-weight: 600; cursor: pointer; transition: 0.15s; white-space: nowrap;
     }
-    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-success { background: #059669; color: #fff; }
-    .btn-success:hover:not(:disabled) { background: #047857; }
-    .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-sm { padding: 5px 10px; font-size: 0.76rem; }
+    .btn-primary, .btn-success { background: var(--primary); color: #04130C; }
+    .btn-primary:hover:not(:disabled), .btn-success:hover:not(:disabled) { background: var(--primary-hover); color: #fff; }
+    .btn-primary:disabled, .btn-success:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: #3A4B63; background: #212B3A; }
 
-    .alert { border-radius: 10px; padding: 12px 15px; margin-bottom: 14px; font-size: 0.88rem; border: 1px solid transparent; }
+    .alert { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.83rem; border: 1px solid transparent; }
     .alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
     .alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
     .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
     .alert-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
 
-    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
-    .metric-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 3px; }
-    .metric-value { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .metric-label { font-size: 0.74rem; color: var(--muted); margin-bottom: 3px; }
+    .metric-value { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; max-height: 460px; overflow-y: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; background: #fff; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { background: #f8fafc; font-weight: 600; color: #374151; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: var(--surface); }
+    th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { background: #0E141C; font-weight: 600; color: var(--muted); white-space: nowrap; position: sticky; top: 0; z-index: 2; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
     tr:last-child td { border-bottom: none; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .total-row td { font-weight: 700; background: #f8fafc; border-top: 2px solid #cbd5e1; }
+    .total-row td { font-weight: 700; background: #17202D !important; border-top: 1.5px solid #334358; }
 
-    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
-    .badge-ok { background: var(--success-bg); color: var(--success-text); }
-    .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
-    .badge-err { background: var(--err-bg); color: var(--err-text); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+    .badge-ok { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+    .badge-err { background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-border); }
 
     .step-nav {
       display: flex; justify-content: space-between; align-items: center;
-      margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
     }
-    .inline-input { padding: 4px 6px !important; font-size: 0.82rem !important; min-width: 95px; }
+    .inline-input { padding: 4px 7px !important; font-size: 0.81rem !important; min-width: 90px; }
+    .row-unmapped td { background: rgba(245, 158, 11, 0.06); }
+
+    /* ====== CUSTOM SEARCHABLE COMBOBOX (TB & WP) ====== */
+    .combo-wrap { position: relative; display: inline-flex; align-items: center; width: 225px; }
+    .combo-input { padding-right: 26px !important; width: 100% !important; }
+    .combo-input.unmapped { border-color: var(--warn-border) !important; }
+    .combo-btn {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; color: var(--muted); cursor: pointer;
+      padding: 2px 4px; font-size: 0.7rem; line-height: 1;
+    }
+    .combo-btn:hover { color: var(--primary); }
+    .combo-menu {
+      position: fixed; z-index: 9999; min-width: 240px; max-width: 320px; max-height: 260px;
+      overflow-y: auto; background: #161E2B; border: 1px solid #334358; border-radius: 8px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6); padding: 4px;
+    }
+    .combo-item {
+      padding: 6px 9px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; color: var(--text);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .combo-item:hover, .combo-item.active { background: var(--primary-soft); color: var(--primary); }
+    .combo-custom { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 6px; color: var(--primary); font-weight: 600; }
+
+    /* ====== CONTEXTUAL TOAST (ONLY ON ERROR / INVALID ACTION) ====== */
+    .toast-box {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      z-index: 10000; background: #1D2634; color: var(--text);
+      border: 1px solid var(--warn-border); border-radius: 10px;
+      padding: 10px 18px; font-size: 0.84rem; font-weight: 500;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      display: flex; align-items: center; gap: 10px;
+    }
+
     .hidden { display: none !important; }
     .spinner {
-      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.4);
-      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
+      width: 14px; height: 14px; border: 2px solid rgba(4, 19, 12, 0.35);
+      border-top-color: #04130C; border-radius: 50%; animation: spin 0.7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>Pajak AI</h1>
-        <p class="subtitle">Konversi PDF Rekening Koran ke GL + 5-Step Accounting & Indonesian Tax (SPT 1771) Workbook</p>
+  <!-- CONTEXTUAL TOAST (SHOWN ONLY ON INVALID ACTION / HINT) -->
+  <div id="toastBox" class="toast-box hidden"></div>
+  <!-- SHARED COMBOBOX DROPDOWN MENU -->
+  <div id="comboMenu" class="combo-menu hidden"></div>
+
+  <!-- ========================================================= -->
+  <!-- HOME SCREEN: 3 MINIMALIST ICONS                           -->
+  <!-- ========================================================= -->
+  <div id="homeLauncher" class="home-launcher">
+    <div class="home-brand"><span class="home-brand-dot"></span><span>PAJAK AI</span></div>
+    <div class="launcher-grid">
+      <button id="launchRkBtn" class="launcher-card" type="button">
+        <div class="launcher-icon">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="7" y1="15" x2="11" y2="15"/></svg>
+        </div>
+        <span class="launcher-label">Rekening Koran</span>
+      </button>
+      <button id="launchPipeBtn" class="launcher-card" type="button">
+        <div class="launcher-icon">
+          <svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-7"/></svg>
+        </div>
+        <span class="launcher-label">Laporan Keuangan</span>
+      </button>
+      <button id="launchSptBtn" class="launcher-card" type="button">
+        <div class="launcher-icon">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        </div>
+        <span class="launcher-label">SPT Masa</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- WORKSPACE SHELL (HIDDEN ON HOME)                          -->
+  <!-- ========================================================= -->
+  <div id="appShell" class="container hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="homeBtn" class="icon-btn" type="button" title="Home">
+          <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        </button>
+        <span class="brand-mini">PAJAK AI</span>
       </div>
       <div class="mode-tabs">
-        <button id="tabRkBtn" class="mode-tab active" type="button">1. Rekening Koran → GL</button>
-        <button id="tabPipeBtn" class="mode-tab" type="button">2. Pipeline SPT 1771 (5 Langkah)</button>
-        <button id="tabSptBtn" class="mode-tab" type="button">3. Rekap SPT Masa</button>
+        <button id="tabRkBtn" class="mode-tab" type="button" title="Rekening Koran">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>RK</span>
+        </button>
+        <button id="tabPipeBtn" class="mode-tab" type="button" title="Laporan Keuangan">
+          <svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-7"/></svg>
+          <span>FS</span>
+        </button>
+        <button id="tabSptBtn" class="mode-tab" type="button" title="SPT Masa">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>SPT</span>
+        </button>
       </div>
     </header>
 
@@ -191,31 +354,29 @@
       <section class="card">
         <div class="grid-2" style="margin-bottom:14px;">
           <div>
-            <label for="company">Nama perusahaan (opsional)</label>
-            <input id="company" type="text" value="" placeholder="Masukkan nama perusahaan..." />
+            <label for="company">Perusahaan</label>
+            <input id="company" type="text" value="" placeholder="Opsional" />
           </div>
           <div>
-            <label for="code">Kode akun bank (untuk seluruh mutasi)</label>
+            <label for="code">Kode Bank</label>
             <input id="code" type="text" value="111" />
-            <div class="hint">Kode Lawan Akun dan Nama Akun tetap kosong.</div>
+            
           </div>
         </div>
-        <label>Upload satu atau beberapa PDF/ZIP rekening koran</label>
+        
         <div id="dropzone" class="dropzone" tabindex="0">
-          <div class="dropzone-title">Klik untuk memilih file atau seret PDF / ZIP ke sini</div>
-          <div class="dropzone-sub">Bank BCA, BSI, CIMB Niaga, Mandiri, Muamalat, Permata, serta tabel PDF standar (maks. 100 PDF, 90 MB).</div>
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><div class="dropzone-title">Upload PDF / ZIP</div>
+          <div class="dropzone-sub">BCA · Mandiri · BSI · CIMB · Permata · Muamalat</div>
           <input id="fileInput" type="file" accept=".pdf,.zip" multiple class="hidden" />
         </div>
         <div id="fileList" class="file-list"></div>
         <div class="actions" style="margin-top:16px;">
-          <button id="convertBtn" class="btn btn-primary" disabled>Konversi ke GL</button>
-          <button id="clearBtn" class="btn btn-secondary hidden" type="button">Reset File</button>
+          <button id="convertBtn" class="btn btn-primary" type="button">Konversi</button>
+          <button id="clearBtn" class="btn btn-secondary hidden" type="button">Reset</button>
         </div>
       </section>
 
-      <div id="initialInfo" class="alert alert-info">
-        Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung.
-      </div>
+      <div id="initialInfo" class="hidden"></div>
       <div id="errorBox" class="alert alert-error hidden"></div>
 
       <section id="resultSection" class="hidden">
@@ -229,7 +390,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
             <h2 style="margin:0;">Rekap PDF</h2>
             <div class="actions">
-              <button id="downloadBtn" class="btn btn-primary" type="button">Download GL Excel (1 Sheet)</button>
+              <button id="downloadBtn" class="btn btn-primary" type="button">Export .xlsx</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -266,15 +427,15 @@
       <div class="card" style="padding:14px 18px;">
         <div class="grid-4">
           <div>
-            <label for="pipeCompany">Nama Perusahaan</label>
-            <input id="pipeCompany" type="text" value="" placeholder="Masukkan nama perusahaan..." />
+            <label for="pipeCompany">Perusahaan</label>
+            <input id="pipeCompany" type="text" value="" placeholder="Nama PT / CV" />
           </div>
           <div>
-            <label for="pipeYear">Tahun Pajak</label>
+            <label for="pipeYear">Tahun</label>
             <input id="pipeYear" type="number" value="2025" min="2000" max="2100" />
           </div>
           <div>
-            <label for="pipeLang">Bahasa Laporan (WP/BS/PL)</label>
+            <label for="pipeLang">Bahasa</label>
             <select id="pipeLang">
               <option value="auto">Auto-Detect (ID / EN)</option>
               <option value="id">Indonesia (ID)</option>
@@ -282,7 +443,7 @@
             </select>
           </div>
           <div style="display:flex;align-items:flex-end;gap:8px;">
-            <button id="exportXlsxBtn" class="btn btn-success" type="button">Export 7-Sheet Excel (.xlsx)</button>
+            <button id="exportXlsxBtn" class="btn btn-success" type="button">Export .xlsx</button>
           </div>
         </div>
       </div>
@@ -291,23 +452,23 @@
       <div class="stepper">
         <button class="step-btn active" data-step="1" type="button">
           <span class="step-num">1</span>
-          <div><div class="step-title">Konsolidasi GL</div><div class="step-sub">Multi-sheet → GL</div></div>
+          <div class="step-title">GL</div>
         </button>
         <button class="step-btn" data-step="2" type="button">
           <span class="step-num">2</span>
-          <div><div class="step-title">Aset Tetap (FA)</div><div class="step-sub">Penyusutan & Auto-FA</div></div>
+          <div class="step-title">FA</div>
         </button>
         <button class="step-btn" data-step="3" type="button">
           <span class="step-num">3</span>
-          <div><div class="step-title">Trial Balance (TB)</div><div class="step-sub">Saldo Awal, AJE, CoA</div></div>
+          <div class="step-title">TB</div>
         </button>
         <button class="step-btn" data-step="4" type="button">
           <span class="step-num">4</span>
-          <div><div class="step-title">Working Paper (WP)</div><div class="step-sub">Fiskal & PPh 1771</div></div>
+          <div class="step-title">WP</div>
         </button>
         <button class="step-btn" data-step="5" type="button">
           <span class="step-num">5</span>
-          <div><div class="step-title">BS & PL</div><div class="step-sub">Neraca, Laba Rugi, Export</div></div>
+          <div class="step-title">FS</div>
         </button>
       </div>
 
@@ -316,28 +477,28 @@
       <!-- STEP 1: GL CONSOLIDATION -->
       <div id="step1Panel" class="step-panel">
         <div class="card">
-          <h2>Step 1: Konsolidasi Multi-Sheet General Ledger (GL) & Referensi Tahun Lalu</h2>
-          <div style="margin-bottom:14px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
-            <label for="priorModeSelect">Mode Referensi Tahun Lalu (Opsional)</label>
+          <h2>1 · General Ledger</h2>
+          <div class="sub-box" style="margin-bottom:12px;">
+            <label for="priorModeSelect">Referensi Tahun Lalu</label>
             <div class="grid-2" style="gap:12px;align-items:center;">
               <select id="priorModeSelect">
-                <option value="A">Mode A — Current-Year GL Only (Tanpa Referensi)</option>
-                <option value="B">Mode B — Prior-Year TB Reference (.xlsx)</option>
-                <option value="C">Mode C — Full Prior-Year Working Paper Workbook (.xlsx)</option>
+                <option value="A">Tanpa Referensi</option>
+                <option value="B">Prior TB (.xlsx)</option>
+                <option value="C">Prior WP (.xlsx)</option>
               </select>
               <div id="priorUploadBox" class="actions hidden">
                 <input id="priorRefInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
-                <button id="pickPriorRefBtn" class="btn btn-secondary btn-sm" type="button">Upload Referensi Tahun Lalu (.xlsx)</button>
+                <button id="pickPriorRefBtn" class="btn btn-secondary btn-sm" type="button">Upload Ref</button>
                 <span id="priorRefStatus" class="hint"></span>
               </div>
             </div>
             <div id="priorRolloverSummary" class="hint" style="margin-top:6px;"></div>
           </div>
 
-          <p class="hint" style="margin-bottom:12px;">Upload workbook Excel akuntansi klien (mis. <code>KAS</code>, <code>MANDIRI 1141</code>, <code>MANDIRI 799</code>, <code>MEMO</code>). Aplikasi otomatis mendeteksi sheet jurnal dan mencocokkan akun kas/bank dari CoA/WP.</p>
+          
           <div class="actions" style="margin-bottom:12px;">
             <input id="glExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
-            <button id="pickGlExcelBtn" class="btn btn-primary" type="button">Upload Workbook Excel (.xlsx)</button>
+            <button id="pickGlExcelBtn" class="btn btn-primary" type="button">Upload GL (.xlsx)</button>
             <span id="glFileStatus" class="hint"></span>
           </div>
           <datalist id="coaDatalist"></datalist>
@@ -345,8 +506,8 @@
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
               <strong style="font-size:0.88rem;">Konfigurasi Sheet Sumber GL</strong>
               <div class="actions">
-                <button id="toggleAllSheetsBtn" class="btn btn-secondary btn-sm" type="button">Tampilkan Semua Sheet</button>
-                <button id="mergeSheetsBtn" class="btn btn-primary btn-sm" type="button">Gabungkan Sheet Terpilih</button>
+                <button id="toggleAllSheetsBtn" class="btn btn-secondary btn-sm" type="button">Semua Sheet</button>
+                <button id="mergeSheetsBtn" class="btn btn-primary btn-sm" type="button">Merge GL</button>
               </div>
             </div>
             <div class="table-wrap">
@@ -409,21 +570,21 @@
 
         <div class="step-nav">
           <span></span>
-          <button class="btn btn-primary next-step-btn" data-next="2" type="button">Lanjut ke Step 2: Aset Tetap →</button>
+          <button class="btn btn-primary next-step-btn" data-next="2" type="button">FA →</button>
         </div>
       </div>
 
       <!-- STEP 2: FIXED ASSETS -->
       <div id="step2Panel" class="step-panel hidden">
         <div class="card">
-          <h2>Step 2: Penyusutan Aset Tetap Fiskal (UU PPh Pasal 11 / PMK 72/2023)</h2>
+          <h2>2 · Aset Tetap</h2>
           <div class="actions" style="margin-bottom:14px;">
             <input id="faExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
-            <button id="pickFaExcelBtn" class="btn btn-secondary" type="button">Import Daftar Aset (.xlsx)</button>
-            <button id="detectFaBtn" class="btn btn-secondary" type="button">Deteksi Pembelian Aset (12.xx / 17x) dari GL</button>
-            <button id="recalcFaBtn" class="btn btn-primary" type="button">Hitung Penyusutan & Jurnal Auto-FA</button>
+            <button id="pickFaExcelBtn" class="btn btn-secondary" type="button">Import FA (.xlsx)</button>
+            <button id="detectFaBtn" class="btn btn-secondary" type="button">Scan GL</button>
+            <button id="recalcFaBtn" class="btn btn-primary" type="button">Hitung</button><span id="faImportInfo" class="hint"></span><select id="faSheetPicker" class="hidden" style="width:auto;"></select>
           </div>
-          <div style="padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+          <div class="sub-box">
             <div style="font-weight:600;font-size:0.84rem;margin-bottom:8px;">Tambah Aset Baru</div>
             <div class="grid-4" style="gap:10px;">
               <div><label>Keterangan Aset</label><input id="newFaKet" type="text" placeholder="Laptop / Kendaraan" /></div>
@@ -476,21 +637,21 @@
         </div>
 
         <div class="step-nav">
-          <button class="btn btn-secondary prev-step-btn" data-prev="1" type="button">← Kembali ke Step 1</button>
-          <button class="btn btn-primary next-step-btn" data-next="3" type="button">Lanjut ke Step 3: Trial Balance →</button>
+          <button class="btn btn-secondary prev-step-btn" data-prev="1" type="button">← GL</button>
+          <button class="btn btn-primary next-step-btn" data-next="3" type="button">TB →</button>
         </div>
       </div>
 
       <!-- STEP 3: TRIAL BALANCE -->
       <div id="step3Panel" class="step-panel hidden">
         <div class="card">
-          <h2>Step 3: Trial Balance (TB) & Mapping Penggolongan</h2>
+          <h2>3 · Trial Balance</h2>
           <div class="actions" style="justify-content:space-between;">
             <div class="actions">
               <input id="tbExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
-              <button id="pickTbExcelBtn" class="btn btn-secondary" type="button">Import TB dari Excel (.xlsx)</button>
-              <button id="saveTbMapBtn" class="btn btn-secondary" type="button">Simpan Mapping</button>
-              <button id="recalcTbBtn" class="btn btn-primary" type="button">Hitung Ulang TB</button>
+              <button id="pickTbExcelBtn" class="btn btn-secondary" type="button">Import TB</button>
+              <button id="saveTbMapBtn" class="btn btn-secondary" type="button">Simpan</button>
+              <button id="recalcTbBtn" class="btn btn-primary" type="button">Recalc</button>
               <span id="tbSaveStatus" class="hint"></span>
             </div>
             <div class="actions">
@@ -503,7 +664,7 @@
             </div>
           </div>
           <datalist id="penggolonganDatalist"></datalist>
-          <div id="tbPickerBox" class="hidden" style="margin-top:12px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+          <div id="tbPickerBox" class="hidden" class="sub-box" style="margin-top:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <strong style="font-size:0.86rem;">Konfigurasi Sheet & Kolom Trial Balance (<span id="tbFileLabel"></span>)</strong>
               <button id="applyTbImportBtn" class="btn btn-primary btn-sm" type="button">Terapkan ke TB</button>
@@ -556,21 +717,21 @@
         </div>
 
         <div class="step-nav">
-          <button class="btn btn-secondary prev-step-btn" data-prev="2" type="button">← Kembali ke Step 2</button>
-          <button id="step3NextBtn" class="btn btn-primary next-step-btn" data-next="4" type="button">Lanjut ke Step 4: Working Paper →</button>
+          <button class="btn btn-secondary prev-step-btn" data-prev="2" type="button">← FA</button>
+          <button id="step3NextBtn" class="btn btn-primary next-step-btn" data-next="4" type="button">WP →</button>
         </div>
       </div>
 
       <!-- STEP 4: WORKING PAPER & TAX -->
       <div id="step4Panel" class="step-panel hidden">
         <div class="card">
-          <h2>Step 4: Working Paper (WP) & Perhitungan PPh Badan SPT 1771</h2>
+          <h2>4 · Working Paper</h2>
           <div class="grid-4">
             <div><label>Kredit Pajak PPh Pasal 22</label><input id="wpPph22" type="number" value="0" /></div>
             <div><label>Kredit Pajak PPh Pasal 23</label><input id="wpPph23" type="number" value="0" /></div>
             <div><label>Kredit Pajak PPh Pasal 25</label><input id="wpPph25" type="number" value="0" /></div>
             <div style="display:flex;align-items:flex-end;">
-              <button id="recalcWpBtn" class="btn btn-primary" type="button">Hitung Ulang WP & PPh 1771</button>
+              <button id="recalcWpBtn" class="btn btn-primary" type="button">Recalc</button>
             </div>
           </div>
         </div>
@@ -606,8 +767,8 @@
         </div>
 
         <div class="step-nav">
-          <button class="btn btn-secondary prev-step-btn" data-prev="3" type="button">← Kembali ke Step 3</button>
-          <button class="btn btn-primary next-step-btn" data-next="5" type="button">Lanjut ke Step 5: BS & PL →</button>
+          <button class="btn btn-secondary prev-step-btn" data-prev="3" type="button">← TB</button>
+          <button class="btn btn-primary next-step-btn" data-next="5" type="button">FS →</button>
         </div>
       </div>
 
@@ -615,10 +776,9 @@
       <div id="step5Panel" class="step-panel hidden">
         <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h2 style="margin:0;">Step 5: Laporan Posisi Keuangan (BS) & Laba Rugi (PL)</h2>
-            <p class="hint" style="margin:2px 0 0;">Terhubung dinamis ke Working Paper. Ekspor menghasilkan tepat 7 sheet berformula aktif: Status, GL, TB, WP, FA, BS, PL.</p>
+            <h2 style="margin:0;">5 · Financial Statements</h2>
           </div>
-          <button id="exportXlsxBtn2" class="btn btn-success" type="button">Download 7-Sheet Excel (.xlsx)</button>
+          <button id="exportXlsxBtn2" class="btn btn-success" type="button">Export .xlsx</button>
         </div>
 
         <div id="s5Alerts"></div>
@@ -659,7 +819,7 @@
         </div>
 
         <div class="step-nav">
-          <button class="btn btn-secondary prev-step-btn" data-prev="4" type="button">← Kembali ke Step 4</button>
+          <button class="btn btn-secondary prev-step-btn" data-prev="4" type="button">← WP</button>
           <span></span>
         </div>
       </div>
@@ -672,10 +832,9 @@
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:14px;">
           <div>
-            <h2 style="margin:0 0 4px;">Rekap SPT Masa (PPN, PPh Unifikasi, PPh 21)</h2>
-            <p class="hint" style="margin:0;">Mendukung PDF <strong>CoreTax (2025+)</strong> dan <strong>DJP Online / Legacy (≤2024)</strong>. Ekspor menghasilkan tepat 3 sheet berformula aktif dengan styling Calibri 12.</p>
+            <h2 style="margin:0;">SPT Masa</h2>
           </div>
-          <button id="sptExportBtn" class="btn btn-success" type="button" disabled>Export 3-Sheet Excel (.xlsx)</button>
+          <button id="sptExportBtn" class="btn btn-success" type="button">Export .xlsx</button>
         </div>
 
         <div class="grid-3" style="margin-bottom:14px;">
@@ -698,8 +857,8 @@
         </div>
 
         <div id="sptDropzone" class="dropzone" tabindex="0">
-          <div class="dropzone-title">Klik atau seret banyak PDF SPT Masa ke sini (PPN, Unifikasi, PPh 21)</div>
-          <div class="dropzone-sub">Otomatis mendeteksi format, jenis pajak, masa/tahun, dan status pembetulan (P0/P1/PN).</div>
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><div class="dropzone-title">Upload PDF SPT</div>
+          <div class="dropzone-sub">PPN · PPh Unifikasi · PPh 21 (CoreTax / DJP)</div>
           <input id="sptFileInput" type="file" accept=".pdf" multiple class="hidden" />
         </div>
       </div>
@@ -745,7 +904,7 @@
               <button class="mode-tab spt-subtab" data-tax="PPh Unifikasi" type="button">PPh Unifikasi</button>
               <button class="mode-tab spt-subtab" data-tax="PPh 21" type="button">PPh 21</button>
             </div>
-            <span class="hint">Klik nilai angka pada tabel untuk mengedit manual sebelum ekspor Excel.</span>
+            
           </div>
           <div class="table-wrap">
             <table>
@@ -759,12 +918,12 @@
   </div>
 
   <script type="module">
-    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js?v=20261227-1';
+    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js?v=20261227-2';
     import {
-      PENGGOLONGAN_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
+      PENGGOLONGAN_OPTIONS, SPT_CAPTION_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
       consolidateGlRowsClient, parsePriorYearReferenceClient, computeFixedAssetsClient,
       computeTrialBalanceClient, computeWorkingPaperClient, computeFinancialStatementsClient,
-      parseFaWorkbookClient, parseTbWorkbookClient, inspectTbWorkbookClient, parseTbSheetClient,
+      inspectFaWorkbookClient, parseFaWorkbookClient, parseTbWorkbookClient, inspectTbWorkbookClient, parseTbSheetClient,
     } from './js/pipelineEngine.js?v=20261227-1';
     import { exportPipelineExcelClient } from './js/pipelineExcel.js?v=20261227-1';
     import { parseSptMasaPdfClient } from './js/sptMasaParser.js?v=20261227-1';
@@ -776,7 +935,79 @@
     const fmtRp = (n) => 'Rp ' + fmtNum(n);
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-    // ====== MODE SWITCHER ======
+    // ====== CONTEXTUAL TOAST (ONLY ON ERROR / INVALID ACTION) ======
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      if (!box || !msg) return;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3600);
+    }
+
+    // ====== CUSTOM SEARCHABLE COMBOBOX (SHOWS ALL OPTIONS + FREE TYPING) ======
+    const comboMenu = document.getElementById('comboMenu');
+    let activeComboInput = null;
+    let activeComboOnSelect = null;
+
+    function closeCombo() {
+      comboMenu.classList.add('hidden');
+      activeComboInput = null;
+      activeComboOnSelect = null;
+    }
+
+    function openCombo(inputEl, options, onSelect, showAll = false) {
+      activeComboInput = inputEl;
+      activeComboOnSelect = onSelect;
+      const q = showAll ? '' : (inputEl.value || '').trim().toLowerCase();
+      const filtered = q ? options.filter(o => o.toLowerCase().includes(q)) : options;
+      const typed = (inputEl.value || '').trim();
+      const exactExists = options.some(o => o.toLowerCase() === typed.toLowerCase());
+
+      let itemsHtml = filtered.map(o => `<div class="combo-item${o === typed ? ' active' : ''}" data-val="${esc(o)}">${esc(o)}</div>`).join('');
+      if (typed && !exactExists) {
+        itemsHtml += `<div class="combo-item combo-custom" data-val="${esc(typed)}">+ Pakai "${esc(typed)}"</div>`;
+      }
+      if (!itemsHtml) {
+        itemsHtml = '<div class="combo-item" style="color:var(--muted);cursor:default;">Ketik nama kategori baru...</div>';
+      }
+      comboMenu.innerHTML = itemsHtml;
+
+      const rect = inputEl.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      comboMenu.style.left = Math.min(rect.left, window.innerWidth - 260) + 'px';
+      comboMenu.style.width = Math.max(rect.width, 235) + 'px';
+      if (spaceBelow < 220 && rect.top > 220) {
+        comboMenu.style.top = 'auto';
+        comboMenu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+      } else {
+        comboMenu.style.bottom = 'auto';
+        comboMenu.style.top = (rect.bottom + 4) + 'px';
+      }
+      comboMenu.classList.remove('hidden');
+
+      comboMenu.querySelectorAll('.combo-item[data-val]').forEach(el => {
+        el.onmousedown = (e) => {
+          e.preventDefault();
+          const val = el.dataset.val;
+          inputEl.value = val;
+          if (onSelect) onSelect(val);
+          closeCombo();
+        };
+      });
+    }
+
+    document.addEventListener('mousedown', (e) => {
+      if (!comboMenu.classList.contains('hidden') && !comboMenu.contains(e.target) && e.target !== activeComboInput && !e.target.classList.contains('combo-btn')) {
+        closeCombo();
+      }
+    });
+    window.addEventListener('scroll', closeCombo, true);
+
+    // ====== HOME LAUNCHER & MODE SWITCHER ======
+    const homeLauncher = document.getElementById('homeLauncher');
+    const appShell = document.getElementById('appShell');
     const tabRkBtn = document.getElementById('tabRkBtn');
     const tabPipeBtn = document.getElementById('tabPipeBtn');
     const tabSptBtn = document.getElementById('tabSptBtn');
@@ -784,7 +1015,13 @@
     const pipeSection = document.getElementById('pipeSection');
     const sptSection = document.getElementById('sptSection');
 
+    function showHome() {
+      homeLauncher.classList.remove('hidden');
+      appShell.classList.add('hidden');
+    }
     function setMode(mode) {
+      homeLauncher.classList.add('hidden');
+      appShell.classList.remove('hidden');
       tabRkBtn.classList.toggle('active', mode === 'rk');
       tabPipeBtn.classList.toggle('active', mode === 'pipe');
       tabSptBtn.classList.toggle('active', mode === 'spt');
@@ -792,6 +1029,10 @@
       pipeSection.classList.toggle('hidden', mode !== 'pipe');
       sptSection.classList.toggle('hidden', mode !== 'spt');
     }
+    document.getElementById('launchRkBtn').onclick = () => setMode('rk');
+    document.getElementById('launchPipeBtn').onclick = () => setMode('pipe');
+    document.getElementById('launchSptBtn').onclick = () => setMode('spt');
+    document.getElementById('homeBtn').onclick = showHome;
     tabRkBtn.onclick = () => setMode('rk');
     tabPipeBtn.onclick = () => setMode('pipe');
     tabSptBtn.onclick = () => setMode('spt');
@@ -823,7 +1064,7 @@
         fileListEl.appendChild(chip);
       });
       const has = selectedFiles.length > 0;
-      convertBtn.disabled = !has;
+      // Keep clickable so wrong click shows brief guidance toast
       clearBtn.classList.toggle('hidden', !has);
       initialInfo.classList.toggle('hidden', has);
     }
@@ -844,7 +1085,7 @@
     let latestRkStatements = [];
 
     convertBtn.onclick = async () => {
-      if (!selectedFiles.length) return;
+      if (!selectedFiles.length) { showToast('Pilih file PDF atau ZIP rekening koran terlebih dahulu.'); return; }
       errorBox.classList.add('hidden');
       resultSection.classList.add('hidden');
       convertBtn.disabled = true;
@@ -926,6 +1167,8 @@
       priorTbAccounts: {},
       priorWpYears: [],
       priorWpRows: [],
+      wpSptOverrides: {},
+      faInspected: null,
     };
 
     const priorModeSelect = document.getElementById('priorModeSelect');
@@ -999,6 +1242,10 @@
     document.querySelectorAll('.next-step-btn').forEach(btn => {
       btn.onclick = async () => {
         const next = Number(btn.dataset.next);
+        if (next >= 2 && !(pipeState.glResult?.rows?.length || pipeState.glRowsRaw.length)) {
+          showToast('Upload & Merge GL terlebih dahulu di Step 1.');
+          return;
+        }
         if (next === 2) await runStep2();
         if (next === 3) await runStep3();
         if (next === 4) await runStep4();
@@ -1070,7 +1317,7 @@
               <strong>${esc(s.name)}</strong>
               ${s.is_grouped ? '<span class="badge badge-ok" style="margin-left:6px;">Grouped Akun</span>' : ''}
               ${s.has_saldo_awal ? '<span class="badge badge-warn" style="margin-left:6px;">SALDO AWAL</span>' : ''}
-              ${!s.is_candidate ? '<span class="badge" style="background:#f1f5f9;color:#64748b;margin-left:6px;">Non-GL</span>' : ''}
+              ${!s.is_candidate ? '<span class="badge" style="background:#1E293B;color:#94A3B8;margin-left:6px;">Non-GL</span>' : ''}
             </td>
             <td class="num">${fmtNum(s.row_estimate)}</td>
             <td>
@@ -1083,7 +1330,7 @@
             <td><input class="inline-input sc-nama" data-idx="${idx}" type="text" value="${esc(s.counter_nama)}" placeholder="Nama Akun Kas/Bank" ${!isMirror ? 'disabled' : ''} /></td>
             <td><button class="btn btn-secondary btn-sm sc-col-toggle" data-idx="${idx}" type="button">${showCols ? 'Tutup' : 'Atur Kolom'}</button></td>
           </tr>
-          ${showCols ? `<tr><td colspan="7" style="background:#f8fafc;padding:10px;">
+          ${showCols ? `<tr><td colspan="7" style="background:#0E141C;padding:10px;">
             <div class="grid-4" style="gap:8px;">
               ${colSelHtml(s, 'tanggal', 'Tanggal')}
               ${colSelHtml(s, 'kode_akun', 'Kode Akun')}
@@ -1213,7 +1460,7 @@
       document.getElementById('s1BreakdownBody').innerHTML = data.breakdown.map(b => {
         const unbal = Math.abs(Number(b.variance || 0)) >= 0.01;
         return `
-          <tr style="${unbal ? 'background:#fef2f2;' : ''}">
+          <tr style="${unbal ? 'background:rgba(239,68,68,0.12);' : ''}">
             <td><strong>${esc(b.sumber)}</strong></td>
             <td>${b.mode === 'auto_mirror' ? 'Auto-Mirror' : b.mode === 'double_entry' ? 'Double-Entry' : esc(b.mode)}</td>
             <td class="num">${fmtNum(b.source_rows ?? b.rows ?? 0)}</td>
@@ -1245,18 +1492,45 @@
 
     // ====== STEP 2: FA ======
     const faExcelInput = document.getElementById('faExcelInput');
+    const faSheetPicker = document.getElementById('faSheetPicker');
+    const faImportInfo = document.getElementById('faImportInfo');
     document.getElementById('pickFaExcelBtn').onclick = () => faExcelInput.click();
     faExcelInput.onchange = async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
       try {
         const buf = await f.arrayBuffer();
-        pipeState.faAssetsInput = await parseFaWorkbookClient(buf);
+        const inspected = await inspectFaWorkbookClient(buf);
+        pipeState.faInspected = inspected;
+        const validSheets = (inspected.sheets || []).filter(s => s.assets.length > 0);
+        if (!validSheets.length) {
+          showToast('Tidak ditemukan daftar aset bernilai pada file Excel ini.');
+          faSheetPicker.classList.add('hidden');
+          faImportInfo.textContent = '';
+          return;
+        }
+        const best = inspected.best || validSheets[0];
+        pipeState.faAssetsInput = [...best.assets];
+        faImportInfo.textContent = `${best.sheetName} (${best.assets.length} aset)`;
+        if (validSheets.length > 1) {
+          faSheetPicker.innerHTML = validSheets.map(s => `<option value="${esc(s.sheetName)}" ${s.sheetName === best.sheetName ? 'selected' : ''}>${esc(s.sheetName)} (${s.assets.length})</option>`).join('');
+          faSheetPicker.classList.remove('hidden');
+        } else {
+          faSheetPicker.classList.add('hidden');
+        }
         await runStep2();
       } catch (err) {
         showPipeErr(err?.message || 'Gagal membaca file FA.');
       } finally {
         faExcelInput.value = '';
+      }
+    };
+    faSheetPicker.onchange = async () => {
+      const sh = pipeState.faInspected?.sheets?.find(s => s.sheetName === faSheetPicker.value);
+      if (sh) {
+        pipeState.faAssetsInput = [...sh.assets];
+        faImportInfo.textContent = `${sh.sheetName} (${sh.assets.length} aset)`;
+        await runStep2();
       }
     };
 
@@ -1464,12 +1738,14 @@
       const customOpts = [...new Set([...pipeState.penggolonganOptions, ...rows.map(r => r.penggolongan).filter(Boolean)])];
       document.getElementById('penggolonganDatalist').innerHTML = customOpts.map(o => `<option value="${esc(o)}"></option>`).join('');
 
-      document.getElementById('s3TbBody').innerHTML = rows.map(r => `
-        <tr>
+      document.getElementById('s3TbBody').innerHTML = rows.map(r => {
+        const isUnmapped = !r.penggolongan;
+        return `
+        <tr class="${isUnmapped ? 'row-unmapped' : ''}">
           <td>${esc(r.kode_akun)}</td>
           <td>
             <input class="inline-input tb-name" data-code="${esc(r.kode_akun)}" type="text" value="${esc(r.nama_akun)}" style="width:170px;" />
-            ${r.has_name_conflict ? '<span class="badge badge-warn" title="Nama berbeda di GL">Konflik</span>' : ''}
+            ${r.has_name_conflict ? '<span class="badge badge-warn" title="Nama berbeda di GL">!</span>' : ''}
           </td>
           <td>${esc(r.fs)}</td>
           <td class="num"><input class="inline-input tb-awal" data-code="${esc(r.kode_akun)}" type="number" value="${r.saldo_awal}" style="text-align:right;width:110px;" /></td>
@@ -1477,9 +1753,15 @@
           <td class="num">${fmtNum(r.saldo_before_aje)}</td>
           <td class="num"><input class="inline-input tb-aje" data-code="${esc(r.kode_akun)}" type="number" value="${r.aje}" style="text-align:right;width:100px;" /></td>
           <td class="num"><strong>${fmtNum(r.saldo_after_aje)}</strong></td>
-          <td><input class="inline-input tb-map" data-code="${esc(r.kode_akun)}" list="penggolonganDatalist" type="text" value="${esc(r.penggolongan)}" placeholder="Pilih / ketik mapping..." style="width:210px;" /></td>
+          <td>
+            <div class="combo-wrap">
+              <input class="inline-input combo-input tb-map ${isUnmapped ? 'unmapped' : ''}" data-code="${esc(r.kode_akun)}" type="text" value="${esc(r.penggolongan)}" placeholder="Pilih / ketik..." autocomplete="off" />
+              <button class="combo-btn tb-map-btn" data-code="${esc(r.kode_akun)}" type="button" tabindex="-1">▾</button>
+            </div>
+          </td>
           <td class="num">${fmtNum(r.nde_c)}</td>
-        </tr>`).join('');
+        </tr>`;
+      }).join('');
 
       document.querySelectorAll('.tb-name').forEach(inp => inp.onchange = (e) => {
         const k = e.target.dataset.code;
@@ -1493,9 +1775,29 @@
         const k = e.target.dataset.code;
         pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), aje: Number(e.target.value || 0) };
       });
-      document.querySelectorAll('.tb-map').forEach(inp => inp.onchange = (e) => {
-        const k = e.target.dataset.code;
-        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), penggolongan: e.target.value.trim() };
+      const saveTbMapVal = (code, val) => {
+        const cleanVal = String(val || '').trim();
+        pipeState.tbOverrides[code] = { ...(pipeState.tbOverrides[code] || {}), penggolongan: cleanVal };
+        if (cleanVal && !pipeState.penggolonganOptions.includes(cleanVal)) {
+          pipeState.penggolonganOptions = [...pipeState.penggolonganOptions, cleanVal];
+        }
+      };
+      document.querySelectorAll('.tb-map').forEach(inp => {
+        const code = inp.dataset.code;
+        const getOpts = () => [...new Set([...pipeState.penggolonganOptions, ...(pipeState.tbResult?.rows || []).map(x => x.penggolongan).filter(Boolean)])];
+        inp.onfocus = () => openCombo(inp, getOpts(), (v) => saveTbMapVal(code, v), true);
+        inp.oninput = () => openCombo(inp, getOpts(), (v) => saveTbMapVal(code, v), false);
+        inp.onchange = (e) => saveTbMapVal(code, e.target.value);
+      });
+      document.querySelectorAll('.tb-map-btn').forEach(btn => {
+        btn.onmousedown = (e) => {
+          e.preventDefault();
+          const inp = btn.previousElementSibling;
+          const code = inp.dataset.code;
+          const getOpts = () => [...new Set([...pipeState.penggolonganOptions, ...(pipeState.tbResult?.rows || []).map(x => x.penggolongan).filter(Boolean)])];
+          if (activeComboInput === inp && !comboMenu.classList.contains('hidden')) closeCombo();
+          else { inp.focus(); openCombo(inp, getOpts(), (v) => saveTbMapVal(code, v), true); }
+        };
       });
     }
 
@@ -1514,6 +1816,7 @@
         pipeState.priorWpYears,
         pipeState.priorWpRows,
         document.getElementById('pipeLang').value || 'auto',
+        pipeState.wpSptOverrides,
       );
       pipeState.wpResult = data;
       const s = data.summary;
@@ -1539,8 +1842,36 @@
           <td class="num">${Number(l.pct_before || 0).toFixed(1)}%</td>
           <td class="num">${fmtNum(l.after_aje)}</td>
           <td class="num">${Number(l.pct_after || 0).toFixed(1)}%</td>
-          <td>${esc(l.display_spt || l.penggolongan_spt)}</td>
+          <td>
+            <div class="combo-wrap" style="width:205px;">
+              <input class="inline-input combo-input wp-spt-map" data-desc="${esc(l.description)}" type="text" value="${esc(l.penggolongan_spt)}" placeholder="Pilih / ketik..." autocomplete="off" />
+              <button class="combo-btn wp-spt-btn" type="button" tabindex="-1">▾</button>
+            </div>
+          </td>
         </tr>`).join('');
+
+      const saveWpSpt = (desc, val) => {
+        const cleanVal = String(val || '').trim();
+        if (cleanVal) pipeState.wpSptOverrides[desc] = cleanVal;
+        else delete pipeState.wpSptOverrides[desc];
+        pipeState.fsResult = null;
+      };
+      const getSptOpts = () => [...new Set([...SPT_CAPTION_OPTIONS, ...Object.values(pipeState.wpSptOverrides).filter(Boolean)])];
+      document.querySelectorAll('.wp-spt-map').forEach(inp => {
+        const desc = inp.dataset.desc;
+        inp.onfocus = () => openCombo(inp, getSptOpts(), (v) => saveWpSpt(desc, v), true);
+        inp.oninput = () => openCombo(inp, getSptOpts(), (v) => saveWpSpt(desc, v), false);
+        inp.onchange = (e) => saveWpSpt(desc, e.target.value);
+      });
+      document.querySelectorAll('.wp-spt-btn').forEach(btn => {
+        btn.onmousedown = (e) => {
+          e.preventDefault();
+          const inp = btn.previousElementSibling;
+          const desc = inp.dataset.desc;
+          if (activeComboInput === inp && !comboMenu.classList.contains('hidden')) closeCombo();
+          else { inp.focus(); openCombo(inp, getSptOpts(), (v) => saveWpSpt(desc, v), true); }
+        };
+      });
 
       document.getElementById('s4FiscalBody').innerHTML = data.fiscal_lines.map(f => `
         <tr>
@@ -1725,7 +2056,7 @@
     function renderSptAll(extraAlerts = []) {
       const hasRecs = sptState.records.length > 0;
       document.getElementById('sptWorkspace').classList.toggle('hidden', !hasRecs);
-      sptExportBtn.disabled = !hasRecs;
+      
 
       const fmts = [...new Set(sptState.records.map(r => r.format))];
       const alerts = [...extraAlerts];
@@ -1760,7 +2091,7 @@
       tbody.innerHTML = sptState.records.map(r => `
         <tr>
           <td>${esc(r.filename)}</td>
-          <td><span class="badge" style="background:#f1f5f9;color:#334155;">${r.format === 'coretax' ? 'CoreTax' : 'Legacy'}</span></td>
+          <td><span class="badge" style="background:#1E293B;color:#CBD5E1;">${r.format === 'coretax' ? 'CoreTax' : 'Legacy'}</span></td>
           <td>${esc(r.tax_type)}</td>
           <td>Masa ${r.meta.masa} / ${r.meta.tahun}</td>
           <td><span class="badge ${r.meta.pembetulan > 0 ? 'badge-warn' : 'badge-ok'}">${esc(r.meta.status_code)}</span></td>
@@ -1905,6 +2236,7 @@
     }
 
     sptExportBtn.onclick = async () => {
+      if (!sptState.records.length) { showToast('Upload minimal 1 PDF SPT Masa terlebih dahulu.'); return; }
       const targetFmt = getTargetSptFormat();
       const active = sptState.records.filter(r => r.active && r.format === targetFmt);
       await exportSptMasaExcelClient({
