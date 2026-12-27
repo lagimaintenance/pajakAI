@@ -234,26 +234,6 @@ def infer_penggolongan(kode_akun: str, nama_akun: str) -> str:
 # STEP 1: CONSOLIDATE MULTI-SHEET GL INTO ONE SHEET (`GL`)
 # ==============================================================================
 
-def inspect_excel_sheets(file_bytes: bytes) -> List[Dict[str, Any]]:
-    wb = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
-    sheets = []
-    try:
-        for name in wb.sheetnames:
-            ws = wb[name]
-            sheets.append({
-                'name': name,
-                'max_row': ws.max_row or 0,
-                'max_col': ws.max_column or 0,
-                'suggested': any(
-                    k in name.lower()
-                    for k in ('gl', 'jurnal', 'ledger', 'bank', 'bca', 'bsi', 'mandiri', 'cimb', 'permata', 'muamalat', 'kas')
-                ) and name.lower() not in ('status', 'tb', 'wp', 'bs', 'pl', 'fa'),
-            })
-    finally:
-        wb.close()
-    return sheets
-
-
 def _find_header_row(rows: List[Tuple[Any, ...]]) -> Tuple[int, Dict[str, int]]:
     aliases = {
         'tanggal': {'tanggal', 'tgl', 'date', 'posting date'},
@@ -269,7 +249,7 @@ def _find_header_row(rows: List[Tuple[Any, ...]]) -> Tuple[int, Dict[str, int]]:
         'nde_a': {'nde (a)', 'nde ( a )', 'nde_a', 'koreksi audit'},
         'ket_fiskal': {'keterangan fiskal', 'ket fiskal', 'fiskal'},
     }
-    for idx, row in enumerate(rows[:20]):
+    for idx, row in enumerate(rows[:15]):
         col_map: Dict[str, int] = {}
         for c_idx, cell in enumerate(row):
             if cell is None:
@@ -278,84 +258,263 @@ def _find_header_row(rows: List[Tuple[Any, ...]]) -> Tuple[int, Dict[str, int]]:
             for field, names in aliases.items():
                 if txt in names and field not in col_map:
                     col_map[field] = c_idx
-        if ('tanggal' in col_map or 'keterangan' in col_map) and ('debet' in col_map or 'kredit' in col_map):
+        if (
+            'tanggal' in col_map
+            and 'kode_akun' in col_map
+            and 'debet' in col_map
+            and 'kredit' in col_map
+        ):
             return idx, col_map
     return -1, {}
 
 
-def parse_gl_workbook(file_bytes: bytes, filename: str, selected_sheets: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+def _extract_coa_from_workbook(wb) -> List[Dict[str, str]]:
+    """Scan CoA/WP sheets in workbook to extract (kode_akun, nama_akun) pairs."""
+    coa: List[Dict[str, str]] = []
+    seen = set()
+    candidate_sheets = [
+        name for name in wb.sheetnames
+        if any(k in name.lower() for k in ('wp', 'coa', 'akun', 'tb', 'datacenter'))
+    ]
+    for name in candidate_sheets:
+        ws = wb[name]
+        sample = list(ws.iter_rows(min_row=1, max_row=15, max_col=10, values_only=True))
+        kode_col = -1
+        nama_col = -1
+        hdr_idx = -1
+        for r_i, row in enumerate(sample):
+            for c_i, cell in enumerate(row):
+                if cell is None:
+                    continue
+                t = ' '.join(str(cell).strip().lower().split())
+                if t in ('kode akun', 'kode', 'no akun', 'account code') and kode_col < 0:
+                    kode_col = c_i
+                elif t in ('nama akun', 'account name', 'nama perkiraan') and nama_col < 0:
+                    nama_col = c_i
+            if kode_col >= 0 and nama_col >= 0:
+                hdr_idx = r_i
+                break
+        if hdr_idx < 0:
+            continue
+        for row in ws.iter_rows(min_row=hdr_idx + 2, max_col=max(kode_col, nama_col) + 1, values_only=True):
+            kode = str(row[kode_col] or '').strip() if kode_col < len(row) else ''
+            nama = str(row[nama_col] or '').strip() if nama_col < len(row) else ''
+            if kode and nama and re.match(r'^\d', kode) and kode not in seen:
+                seen.add(kode)
+                coa.append({'kode_akun': kode, 'nama_akun': nama})
+    return coa
+
+
+def _suggest_counter_account(sheet_name: str, coa: List[Dict[str, str]]) -> Tuple[str, str]:
+    """Match a Cash/Bank sheet name against workbook CoA accounts."""
+    if not coa:
+        return '', ''
+    s_clean = re.sub(r'[^a-z0-9 ]', ' ', sheet_name.lower()).strip()
+    tokens = [t for t in s_clean.split() if t]
+    if not tokens:
+        return '', ''
+
+    best_score = 0
+    best_pair = ('', '')
+    for item in coa:
+        kode = item['kode_akun']
+        nama = item['nama_akun']
+        n_clean = re.sub(r'[^a-z0-9 ]', ' ', nama.lower()).strip()
+        is_cash_bank = kode.startswith(('11.01', '101', '111', '1-1')) or 'kas' in n_clean or 'bank' in n_clean
+        if not is_cash_bank:
+            continue
+        score = 0
+        if s_clean in n_clean:
+            score += 50
+        for tok in tokens:
+            if tok in n_clean:
+                score += 15 if tok.isdigit() else 10
+        if 'kas' in tokens and 'kas' in n_clean and not any(d in n_clean for d in ('bank', 'kecil')):
+            score += 10
+        if kode.endswith('.00'):
+            score -= 5
+        if score > best_score:
+            best_score = score
+            best_pair = (kode, nama)
+    return best_pair if best_score >= 10 else ('', '')
+
+
+def inspect_excel_sheets(file_bytes: bytes) -> Dict[str, Any]:
+    wb = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
+    sheets = []
+    try:
+        coa_accounts = _extract_coa_from_workbook(wb)
+        for name in wb.sheetnames:
+            ws = wb[name]
+            sample = list(ws.iter_rows(min_row=1, max_row=15, max_col=20, values_only=True))
+            hdr_idx, col_map = _find_header_row(sample)
+            is_candidate = hdr_idx >= 0
+
+            has_saldo_awal = False
+            src_debet = 0.0
+            src_kredit = 0.0
+            row_estimate = 0
+
+            if is_candidate:
+                for row in ws.iter_rows(min_row=hdr_idx + 2, max_col=20, values_only=True):
+                    if not row or not any(v is not None and str(v).strip() != '' for v in row):
+                        continue
+                    ket = str(row[col_map['keterangan']] or '').strip() if 'keterangan' in col_map and col_map['keterangan'] < len(row) else ''
+                    if 'saldo awal' in ket.lower():
+                        has_saldo_awal = True
+                        continue
+                    dt = _parse_date(row[col_map['tanggal']] if col_map['tanggal'] < len(row) else None)
+                    kode = str(row[col_map['kode_akun']] or '').strip() if col_map['kode_akun'] < len(row) else ''
+                    if dt is not None and kode != '':
+                        row_estimate += 1
+                        src_debet += _to_float(row[col_map['debet']] if col_map['debet'] < len(row) else 0)
+                        src_kredit += _to_float(row[col_map['kredit']] if col_map['kredit'] < len(row) else 0)
+
+            name_upper = name.strip().upper()
+            is_memo_name = any(k in name_upper for k in ('MEMO', 'JU', 'JURNAL', 'AJE'))
+            is_balanced_no_awal = (not has_saldo_awal) and row_estimate > 0 and abs(src_debet - src_kredit) < 0.01
+            default_mode = 'double_entry' if (is_memo_name or is_balanced_no_awal) else 'auto_mirror'
+
+            counter_kode, counter_nama = ('', '')
+            if is_candidate and default_mode == 'auto_mirror':
+                counter_kode, counter_nama = _suggest_counter_account(name, coa_accounts)
+
+            sheets.append({
+                'name': name,
+                'max_row': ws.max_row or 0,
+                'max_col': ws.max_column or 0,
+                'is_candidate': is_candidate,
+                'suggested': is_candidate,
+                'mode': default_mode,
+                'counter_kode': counter_kode,
+                'counter_nama': counter_nama,
+                'row_estimate': row_estimate,
+                'has_saldo_awal': has_saldo_awal,
+                'src_debet': round(src_debet, 2),
+                'src_kredit': round(src_kredit, 2),
+            })
+    finally:
+        wb.close()
+    return {'sheets': sheets, 'coa_accounts': coa_accounts}
+
+
+def parse_gl_workbook(
+    file_bytes: bytes,
+    filename: str,
+    sheet_configs: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     wb = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
     extracted: List[Dict[str, Any]] = []
+    sheet_stats: List[Dict[str, Any]] = []
     try:
-        target_sheets = selected_sheets if selected_sheets else wb.sheetnames
-        for sheet_name in target_sheets:
+        if sheet_configs:
+            configs = sheet_configs
+        else:
+            configs = [{'name': s, 'mode': 'double_entry', 'counter_kode': '', 'counter_nama': ''} for s in wb.sheetnames]
+
+        for cfg in configs:
+            sheet_name = cfg.get('name', '')
             if sheet_name not in wb.sheetnames:
                 continue
+            mode = cfg.get('mode') or 'auto_mirror'
+            counter_kode = str(cfg.get('counter_kode') or '').strip()
+            counter_nama = str(cfg.get('counter_nama') or '').strip()
+
             ws = wb[sheet_name]
-            sample_rows = list(ws.iter_rows(min_row=1, max_row=20, max_col=20, values_only=True))
+            sample_rows = list(ws.iter_rows(min_row=1, max_row=15, max_col=20, values_only=True))
             hdr_idx, col_map = _find_header_row(sample_rows)
             if hdr_idx < 0:
                 continue
+
+            src_count = 0
+            mir_count = 0
+            s_debet = 0.0
+            s_kredit = 0.0
 
             for row in ws.iter_rows(min_row=hdr_idx + 2, max_col=25, values_only=True):
                 if not row or not any(v is not None and str(v).strip() != '' for v in row):
                     continue
                 ket = str(row[col_map['keterangan']] or '').strip() if 'keterangan' in col_map and col_map['keterangan'] < len(row) else ''
-                kode = str(row[col_map['kode_akun']] or '').strip() if 'kode_akun' in col_map and col_map['kode_akun'] < len(row) else ''
-                nama = str(row[col_map['nama_akun']] or '').strip() if 'nama_akun' in col_map and col_map['nama_akun'] < len(row) else ''
-                raw_date = row[col_map['tanggal']] if 'tanggal' in col_map and col_map['tanggal'] < len(row) else None
+                if 'saldo awal' in ket.lower():
+                    continue
+
+                raw_date = row[col_map['tanggal']] if col_map['tanggal'] < len(row) else None
                 dt = _parse_date(raw_date)
+                kode = str(row[col_map['kode_akun']] or '').strip() if col_map['kode_akun'] < len(row) else ''
 
-                # Strip subtotal / header / saldo awal summary rows
-                ket_low = ket.lower()
-                if ket_low.startswith(('total', 'jumlah', 'subtotal', 'sub total', 'saldo bank awal')):
-                    continue
-                if dt is None and not kode:
+                # Keep every row that has BOTH a valid Tanggal AND a non-empty Kode Akun (even Debet=0 & Kredit=0)
+                if dt is None or not kode:
                     continue
 
-                debet = _to_float(row[col_map['debet']] if 'debet' in col_map and col_map['debet'] < len(row) else 0)
-                kredit = _to_float(row[col_map['kredit']] if 'kredit' in col_map and col_map['kredit'] < len(row) else 0)
-                if debet == 0 and kredit == 0 and not ket:
-                    continue
-
-                fs = str(row[col_map['fs']] or '').strip() if 'fs' in col_map and col_map['fs'] < len(row) else ''
-                if fs not in ('BS', 'PL'):
-                    fs = infer_fs_type(kode, nama)
-
+                nama = str(row[col_map['nama_akun']] or '').strip() if 'nama_akun' in col_map and col_map['nama_akun'] < len(row) else ''
                 ref = str(row[col_map['ref']] or '').strip() if 'ref' in col_map and col_map['ref'] < len(row) else ''
-                sumber = str(row[col_map['sumber']] or '').strip() if 'sumber' in col_map and col_map['sumber'] < len(row) else ''
-                if not sumber:
-                    sumber = f'{filename}:{sheet_name}'
+                debet = _to_float(row[col_map['debet']] if col_map['debet'] < len(row) else 0)
+                kredit = _to_float(row[col_map['kredit']] if col_map['kredit'] < len(row) else 0)
+                fs = infer_fs_type(kode, nama)
 
-                nde_c = _to_float(row[col_map['nde_c']] if 'nde_c' in col_map and col_map['nde_c'] < len(row) else 0)
-                nde_a = _to_float(row[col_map['nde_a']] if 'nde_a' in col_map and col_map['nde_a'] < len(row) else 0)
-                ket_fiskal = str(row[col_map['ket_fiskal']] or '').strip() if 'ket_fiskal' in col_map and col_map['ket_fiskal'] < len(row) else ''
-
-                if not ket_fiskal and ('bunga bank' in nama.lower() or 'jasa giro' in ket_low):
-                    ket_fiskal = 'Final'
-
+                # Original row
                 extracted.append({
-                    'tanggal': dt.isoformat() if dt else '',
-                    'kode_akun': kode or '111',
+                    'tanggal': dt.isoformat(),
+                    'kode_akun': kode,
                     'nama_akun': nama,
                     'fs': fs,
                     'ref': ref,
-                    'sumber': sumber,
+                    'sumber': sheet_name,
                     'keterangan': ket,
-                    'debet': round(debet, 2),
-                    'kredit': round(kredit, 2),
-                    'nde_c': round(nde_c, 2),
-                    'nde_a': round(nde_a, 2),
-                    'ket_fiskal': ket_fiskal,
+                    'debet': debet,
+                    'kredit': kredit,
+                    'nde_c': 0.0,
+                    'nde_a': 0.0,
+                    'ket_fiskal': '',
                 })
+                src_count += 1
+                s_debet += debet
+                s_kredit += kredit
+
+                # Auto-Mirror for Cash/Bank books
+                if mode == 'auto_mirror':
+                    c_kode = counter_kode or '11.01.00'
+                    c_nama = counter_nama or sheet_name
+                    c_fs = infer_fs_type(c_kode, c_nama)
+                    extracted.append({
+                        'tanggal': dt.isoformat(),
+                        'kode_akun': c_kode,
+                        'nama_akun': c_nama,
+                        'fs': c_fs,
+                        'ref': ref,
+                        'sumber': sheet_name,
+                        'keterangan': ket,
+                        'debet': kredit,
+                        'kredit': debet,
+                        'nde_c': 0.0,
+                        'nde_a': 0.0,
+                        'ket_fiskal': '',
+                    })
+                    mir_count += 1
+                    s_debet += kredit
+                    s_kredit += debet
+
+            sheet_stats.append({
+                'sumber': sheet_name,
+                'mode': mode,
+                'source_rows': src_count,
+                'mirrored_rows': mir_count,
+                'final_rows': src_count + mir_count,
+                'debet': round(s_debet, 2),
+                'kredit': round(s_kredit, 2),
+                'variance': round(s_debet - s_kredit, 2),
+            })
     finally:
         wb.close()
-    return extracted
+    return extracted, sheet_stats
 
 
-def consolidate_gl_rows(raw_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def consolidate_gl_rows(
+    raw_rows: List[Dict[str, Any]],
+    sheet_stats: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     normalized: List[Dict[str, Any]] = []
-    sheet_breakdown: Dict[str, Dict[str, Any]] = {}
+    derived_breakdown: Dict[str, Dict[str, Any]] = {}
     total_debet = 0.0
     total_kredit = 0.0
 
@@ -366,11 +525,11 @@ def consolidate_gl_rows(raw_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         fs = str(r.get('fs') or '').strip()
         if fs not in ('BS', 'PL'):
             fs = infer_fs_type(kode, nama)
-        debet = round(_to_float(r.get('debet')), 2)
-        kredit = round(_to_float(r.get('kredit')), 2)
-        saldo = round(debet - kredit, 2)
+        debet = _to_float(r.get('debet'))
+        kredit = _to_float(r.get('kredit'))
+        saldo = debet - kredit
         bulan = dt.month if dt else 0
-        sumber = str(r.get('sumber') or 'Manual/RK').strip()
+        sumber = str(r.get('sumber') or 'Manual').strip()
         nde_c = round(_to_float(r.get('nde_c')), 2)
         nde_a = round(_to_float(r.get('nde_a')), 2)
         ket_fiskal = str(r.get('ket_fiskal') or '').strip()
@@ -396,21 +555,30 @@ def consolidate_gl_rows(raw_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         total_debet += debet
         total_kredit += kredit
 
-        sb = sheet_breakdown.setdefault(sumber, {'sumber': sumber, 'rows': 0, 'debet': 0.0, 'kredit': 0.0})
-        sb['rows'] += 1
+        sb = derived_breakdown.setdefault(sumber, {
+            'sumber': sumber, 'mode': 'manual', 'source_rows': 0, 'mirrored_rows': 0,
+            'final_rows': 0, 'debet': 0.0, 'kredit': 0.0, 'variance': 0.0,
+        })
+        sb['final_rows'] += 1
+        sb['source_rows'] += 1
         sb['debet'] = round(sb['debet'] + debet, 2)
         sb['kredit'] = round(sb['kredit'] + kredit, 2)
+        sb['variance'] = round(sb['debet'] - sb['kredit'], 2)
 
     normalized.sort(key=lambda x: (x['tanggal'] or '9999-12-31', x['kode_akun'], x['id']))
     variance = round(total_debet - total_kredit, 2)
+    breakdown = sheet_stats if sheet_stats is not None else list(derived_breakdown.values())
+    unbalanced_sheets = [b['sumber'] for b in breakdown if abs(b.get('variance', 0.0)) >= 0.01]
+
     return {
         'rows': normalized,
         'row_count': len(normalized),
         'total_debet': round(total_debet, 2),
         'total_kredit': round(total_kredit, 2),
         'variance': variance,
-        'balanced': abs(variance) < 1.0,
-        'breakdown': list(sheet_breakdown.values()),
+        'balanced': abs(variance) < 0.01,
+        'unbalanced_sheets': unbalanced_sheets,
+        'breakdown': breakdown,
     }
 
 

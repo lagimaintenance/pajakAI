@@ -204,7 +204,7 @@
       </section>
 
       <div id="initialInfo" class="alert alert-info">
-        Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung. Hasil konversi dapat langsung dikirim ke <strong>Pipeline SPT 1771 (Step 1)</strong>.
+        Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung.
       </div>
       <div id="errorBox" class="alert alert-error hidden"></div>
 
@@ -219,7 +219,6 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
             <h2 style="margin:0;">Rekap PDF</h2>
             <div class="actions">
-              <button id="sendToPipeBtn" class="btn btn-success" type="button">Kirim ke Step 1 Pipeline →</button>
               <button id="downloadBtn" class="btn btn-primary" type="button">Download GL Excel (1 Sheet)</button>
             </div>
           </div>
@@ -301,16 +300,36 @@
       <div id="step1Panel" class="step-panel">
         <div class="card">
           <h2>Step 1: Konsolidasi Multi-Sheet General Ledger (GL)</h2>
-          <p class="hint" style="margin-bottom:12px;">Upload file Excel berisi satu atau banyak sheet GL (mis. tab Bank, GL, GL frm AR, sub-ledger), atau gunakan data dari Rekening Koran → GL.</p>
+          <p class="hint" style="margin-bottom:12px;">Upload workbook Excel akuntansi klien (mis. <code>KAS</code>, <code>MANDIRI 1141</code>, <code>MANDIRI 799</code>, <code>MEMO</code>). Aplikasi otomatis mendeteksi sheet jurnal dan mencocokkan akun kas/bank dari CoA/WP.</p>
           <div class="actions" style="margin-bottom:12px;">
-            <input id="glExcelInput" type="file" accept=".xlsx,.xlsm" multiple class="hidden" />
-            <button id="pickGlExcelBtn" class="btn btn-primary" type="button">Upload Excel Multi-Sheet GL</button>
+            <input id="glExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+            <button id="pickGlExcelBtn" class="btn btn-primary" type="button">Upload Workbook Excel (.xlsx)</button>
             <span id="glFileStatus" class="hint"></span>
           </div>
-          <div id="sheetPickerBox" class="hidden" style="margin-bottom:12px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
-            <div style="font-weight:600;font-size:0.85rem;margin-bottom:8px;">Pilih Sheet GL yang akan digabungkan:</div>
-            <div id="sheetCheckboxes" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;"></div>
-            <button id="mergeSheetsBtn" class="btn btn-primary btn-sm" type="button">Gabungkan Sheet Terpilih</button>
+          <datalist id="coaDatalist"></datalist>
+          <div id="sheetPickerBox" class="hidden" style="margin-top:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <strong style="font-size:0.88rem;">Konfigurasi Sheet Sumber GL</strong>
+              <div class="actions">
+                <button id="toggleAllSheetsBtn" class="btn btn-secondary btn-sm" type="button">Tampilkan Semua Sheet</button>
+                <button id="mergeSheetsBtn" class="btn btn-primary btn-sm" type="button">Gabungkan Sheet Terpilih</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:40px;">Pilih</th>
+                    <th>Nama Sheet</th>
+                    <th class="num">Est. Baris</th>
+                    <th>Mode Buku</th>
+                    <th>Counter Kode Akun</th>
+                    <th>Counter Nama Akun</th>
+                  </tr>
+                </thead>
+                <tbody id="sheetConfigBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -326,7 +345,12 @@
             <h3>Ringkasan Sumber Sheet</h3>
             <div class="table-wrap" style="margin-bottom:16px;">
               <table>
-                <thead><tr><th>Sumber</th><th class="num">Baris</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Sumber</th><th>Mode</th><th class="num">Source Rows</th><th class="num">Mirrored Rows</th>
+                    <th class="num">Final GL Rows</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Variance</th>
+                  </tr>
+                </thead>
                 <tbody id="s1BreakdownBody"></tbody>
               </table>
             </div>
@@ -703,12 +727,6 @@
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     };
 
-    document.getElementById('sendToPipeBtn').onclick = async () => {
-      document.getElementById('pipeCompany').value = document.getElementById('company').value || 'BUKU BANK';
-      setMode('pipe');
-      await runStep1FromRows(latestRkGlRows);
-    };
-
     // ====== 5-STEP SPT 1771 PIPELINE STATE ======
     const pipeState = {
       step: 1,
@@ -722,6 +740,9 @@
       wpResult: null,
       fsResult: null,
       pendingGlFiles: [],
+      inspectedSheets: [],
+      coaAccounts: [],
+      showAllSheets: false,
     };
 
     const pipeError = document.getElementById('pipeError');
@@ -783,40 +804,119 @@
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
       pipeState.pendingGlFiles = files;
-      document.getElementById('glFileStatus').textContent = `${files.length} file dipilih`;
-      if (files.length === 1) {
-        const form = new FormData();
-        form.append('file', files[0]);
-        const res = await fetch('/api/pipeline/inspect-sheets', { method: 'POST', body: form });
-        const data = await res.json();
-        const box = document.getElementById('sheetCheckboxes');
-        box.innerHTML = data.sheets.map(s => `
-          <label style="display:inline-flex;align-items:center;gap:5px;font-weight:500;margin:0;">
-            <input type="checkbox" class="gl-sheet-cb" value="${esc(s.name)}" ${s.suggested ? 'checked' : ''} />
-            ${esc(s.name)} (${s.max_row} brs)
-          </label>`).join('');
-        document.getElementById('sheetPickerBox').classList.remove('hidden');
-      } else {
-        await uploadAndMergeGl(files, []);
-      }
+      document.getElementById('glFileStatus').textContent = `${files[0].name} — memindai sheet...`;
+      const form = new FormData();
+      form.append('file', files[0]);
+      const res = await fetch('/api/pipeline/inspect-sheets', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) { showPipeErr(data.detail || 'Gagal membaca workbook.'); return; }
+
+      pipeState.inspectedSheets = (data.sheets || []).map(s => ({ ...s, selected: !!s.suggested }));
+      pipeState.coaAccounts = data.coa_accounts || [];
+      pipeState.showAllSheets = false;
+      document.getElementById('toggleAllSheetsBtn').textContent = 'Tampilkan Semua Sheet';
+      document.getElementById('glFileStatus').textContent =
+        `${files[0].name} (${pipeState.inspectedSheets.length} sheet ditemukan)`;
+
+      const dl = document.getElementById('coaDatalist');
+      dl.innerHTML = pipeState.coaAccounts.map(a => `<option value="${esc(a.kode_akun)}">${esc(a.nama_akun)}</option>`).join('');
+
+      renderSheetConfigTable();
+      document.getElementById('sheetPickerBox').classList.remove('hidden');
       glExcelInput.value = '';
     };
 
-    document.getElementById('mergeSheetsBtn').onclick = async () => {
-      const selected = Array.from(document.querySelectorAll('.gl-sheet-cb:checked')).map(c => c.value);
-      await uploadAndMergeGl(pipeState.pendingGlFiles, selected);
+    document.getElementById('toggleAllSheetsBtn').onclick = () => {
+      pipeState.showAllSheets = !pipeState.showAllSheets;
+      document.getElementById('toggleAllSheetsBtn').textContent =
+        pipeState.showAllSheets ? 'Tampilkan Kandidat Saja' : 'Tampilkan Semua Sheet';
+      renderSheetConfigTable();
     };
 
-    async function uploadAndMergeGl(files, selectedSheets) {
+    function renderSheetConfigTable() {
+      const list = pipeState.showAllSheets
+        ? pipeState.inspectedSheets
+        : pipeState.inspectedSheets.filter(s => s.is_candidate || s.selected);
+      const tbody = document.getElementById('sheetConfigBody');
+      tbody.innerHTML = list.map((s) => {
+        const idx = pipeState.inspectedSheets.indexOf(s);
+        const isMirror = s.mode === 'auto_mirror';
+        return `
+          <tr>
+            <td><input type="checkbox" class="sc-check" data-idx="${idx}" ${s.selected ? 'checked' : ''} /></td>
+            <td>
+              <strong>${esc(s.name)}</strong>
+              ${s.has_saldo_awal ? '<span class="badge badge-warn" style="margin-left:6px;">SALDO AWAL</span>' : ''}
+              ${!s.is_candidate ? '<span class="badge" style="background:#f1f5f9;color:#64748b;margin-left:6px;">Non-GL</span>' : ''}
+            </td>
+            <td class="num">${fmtNum(s.row_estimate)}</td>
+            <td>
+              <select class="inline-input sc-mode" data-idx="${idx}">
+                <option value="auto_mirror" ${isMirror ? 'selected' : ''}>Cash / Bank (Auto-Mirror)</option>
+                <option value="double_entry" ${!isMirror ? 'selected' : ''}>Memo / Journal (Double-Entry)</option>
+              </select>
+            </td>
+            <td><input class="inline-input sc-kode" data-idx="${idx}" list="coaDatalist" type="text" value="${esc(s.counter_kode)}" placeholder="11.01.xx" ${!isMirror ? 'disabled' : ''} /></td>
+            <td><input class="inline-input sc-nama" data-idx="${idx}" type="text" value="${esc(s.counter_nama)}" placeholder="Nama Akun Kas/Bank" ${!isMirror ? 'disabled' : ''} /></td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.sc-check').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].selected = e.target.checked;
+      });
+      tbody.querySelectorAll('.sc-mode').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].mode = e.target.value;
+        renderSheetConfigTable();
+      });
+      tbody.querySelectorAll('.sc-kode').forEach(el => el.onchange = (e) => {
+        const idx = Number(e.target.dataset.idx);
+        const val = e.target.value.trim();
+        pipeState.inspectedSheets[idx].counter_kode = val;
+        const match = pipeState.coaAccounts.find(a => a.kode_akun === val);
+        if (match) {
+          pipeState.inspectedSheets[idx].counter_nama = match.nama_akun;
+          renderSheetConfigTable();
+        }
+      });
+      tbody.querySelectorAll('.sc-nama').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].counter_nama = e.target.value;
+      });
+    }
+
+    document.getElementById('mergeSheetsBtn').onclick = async () => {
+      const configs = pipeState.inspectedSheets
+        .filter(s => s.selected)
+        .map(s => ({
+          name: s.name,
+          mode: s.mode,
+          counter_kode: s.counter_kode,
+          counter_nama: s.counter_nama,
+        }));
+      if (!configs.length) { showPipeErr('Pilih minimal satu sheet untuk digabungkan.'); return; }
+      await uploadAndMergeGl(pipeState.pendingGlFiles, configs);
+    };
+
+    async function uploadAndMergeGl(files, sheetConfigs) {
       showPipeErr('');
-      const form = new FormData();
-      files.forEach(f => form.append('files', f));
-      form.append('selected_sheets', JSON.stringify(selectedSheets));
-      const res = await fetch('/api/pipeline/upload-gl', { method: 'POST', body: form });
-      const data = await res.json();
-      if (!res.ok) { showPipeErr(data.detail || 'Gagal menggabungkan GL.'); return; }
-      pipeState.glRowsRaw = data.rows;
-      renderStep1(data);
+      const btn = document.getElementById('mergeSheetsBtn');
+      const orig = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Menggabungkan...';
+      try {
+        const form = new FormData();
+        files.forEach(f => form.append('files', f));
+        form.append('sheet_configs', JSON.stringify(sheetConfigs));
+        const res = await fetch('/api/pipeline/upload-gl', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) { showPipeErr(data.detail || 'Gagal menggabungkan GL.'); return; }
+        pipeState.glRowsRaw = data.rows;
+        pipeState.faResult = null;
+        pipeState.tbResult = null;
+        pipeState.wpResult = null;
+        pipeState.fsResult = null;
+        renderStep1(data);
+      } finally {
+        btn.disabled = false; btn.textContent = orig;
+      }
     }
 
     async function runStep1FromRows(rows) {
@@ -834,16 +934,35 @@
       pipeState.glResult = data;
       document.getElementById('step1Preview').classList.remove('hidden');
       document.getElementById('s1Rows').textContent = fmtNum(data.row_count);
-      document.getElementById('s1Debet').textContent = fmtRp(data.total_debet);
-      document.getElementById('s1Kredit').textContent = fmtRp(data.total_kredit);
-      document.getElementById('s1Var').textContent = fmtRp(data.variance);
-      document.getElementById('s1BalanceAlert').innerHTML = data.balanced
-        ? '<div class="alert alert-success">GL Seimbang: Total Debet = Total Kredit.</div>'
-        : `<div class="alert alert-warn">Peringatan: GL belum seimbang (Variance = ${fmtRp(data.variance)}). Pastikan entri lawan akun lengkap.</div>`;
+      document.getElementById('s1Debet').textContent = fmtDec(data.total_debet);
+      document.getElementById('s1Kredit').textContent = fmtDec(data.total_kredit);
+      document.getElementById('s1Var').textContent = fmtDec(data.variance);
 
-      document.getElementById('s1BreakdownBody').innerHTML = data.breakdown.map(b => `
-        <tr><td>${esc(b.sumber)}</td><td class="num">${fmtNum(b.rows)}</td><td class="num">${fmtRp(b.debet)}</td><td class="num">${fmtRp(b.kredit)}</td></tr>
-      `).join('');
+      if (data.balanced) {
+        document.getElementById('s1BalanceAlert').innerHTML =
+          '<div class="alert alert-success">GL Seimbang: Total Debet = Total Kredit (Variance = 0,00).</div>';
+      } else {
+        const bad = (data.unbalanced_sheets || []).length
+          ? ` Sheet tidak seimbang: <strong>${esc(data.unbalanced_sheets.join(', '))}</strong>.`
+          : '';
+        document.getElementById('s1BalanceAlert').innerHTML =
+          `<div class="alert alert-warn">Peringatan: GL belum seimbang (Variance = ${fmtDec(data.variance)}).${bad}</div>`;
+      }
+
+      document.getElementById('s1BreakdownBody').innerHTML = data.breakdown.map(b => {
+        const unbal = Math.abs(Number(b.variance || 0)) >= 0.01;
+        return `
+          <tr style="${unbal ? 'background:#fef2f2;' : ''}">
+            <td><strong>${esc(b.sumber)}</strong></td>
+            <td>${b.mode === 'auto_mirror' ? 'Auto-Mirror' : b.mode === 'double_entry' ? 'Double-Entry' : esc(b.mode)}</td>
+            <td class="num">${fmtNum(b.source_rows ?? b.rows ?? 0)}</td>
+            <td class="num">${fmtNum(b.mirrored_rows ?? 0)}</td>
+            <td class="num"><strong>${fmtNum(b.final_rows ?? b.rows ?? 0)}</strong></td>
+            <td class="num">${fmtDec(b.debet)}</td>
+            <td class="num">${fmtDec(b.kredit)}</td>
+            <td class="num"><span class="badge ${unbal ? 'badge-err' : 'badge-ok'}">${fmtDec(b.variance ?? 0)}</span></td>
+          </tr>`;
+      }).join('');
       renderGlTable();
     }
 

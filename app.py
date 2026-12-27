@@ -352,8 +352,8 @@ async def pipeline_metadata():
 async def api_inspect_sheets(file: UploadFile = File(...)):
     raw = await file.read()
     try:
-        sheets = inspect_excel_sheets(raw)
-        return {'filename': file.filename, 'sheets': sheets}
+        info = inspect_excel_sheets(raw)
+        return {'filename': file.filename, **info}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f'Gagal membaca file Excel: {exc}')
 
@@ -361,30 +361,32 @@ async def api_inspect_sheets(file: UploadFile = File(...)):
 @app.post('/api/pipeline/upload-gl')
 async def api_upload_gl(
     files: List[UploadFile] = File(...),
-    selected_sheets: str = Form(''),
+    sheet_configs: str = Form(''),
 ):
     import json
 
-    sheet_filter = None
-    if selected_sheets.strip():
+    configs = None
+    if sheet_configs.strip():
         try:
-            parsed = json.loads(selected_sheets)
+            parsed = json.loads(sheet_configs)
             if isinstance(parsed, list) and parsed:
-                sheet_filter = [str(s) for s in parsed]
+                configs = parsed
         except ValueError:
             pass
 
     all_rows = []
+    all_stats = []
     for f in files:
         raw = await f.read()
         fname = f.filename or 'GL.xlsx'
         try:
-            rows = parse_gl_workbook(raw, fname, sheet_filter)
+            rows, stats = parse_gl_workbook(raw, fname, configs)
             all_rows.extend(rows)
+            all_stats.extend(stats)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f'Gagal membaca {fname}: {exc}')
 
-    return consolidate_gl_rows(all_rows)
+    return consolidate_gl_rows(all_rows, all_stats)
 
 
 @app.post('/api/pipeline/step1-gl')
