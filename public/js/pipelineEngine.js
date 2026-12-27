@@ -208,64 +208,90 @@ export function inferFsType(kode, nama = '') {
   return 'PL';
 }
 
-export function inferPenggolongan(kode, nama) {
+const BS_SECTIONS = new Set(['ASSET', 'ASSET_FIXED', 'LIABILITY', 'EQUITY', 'EQUITY_CURRENT']);
+const CATEGORY_SECTION_MAP = Object.fromEntries(WP_TEMPLATE_LINES.map((l) => [l.desc, l.section]));
+
+export function getCategoryFs(penggolongan) {
+  const sec = CATEGORY_SECTION_MAP[penggolongan];
+  if (!sec) return null;
+  return BS_SECTIONS.has(sec) ? 'BS' : 'PL';
+}
+
+export function inferPenggolongan(kode, nama, allowedFs = null) {
   const k = String(kode || '').trim();
   const n = String(nama || '').toLowerCase();
 
+  let candidate = '';
   // 1. Prioritaskan Nama Akun (Indonesia & Inggris) agar tidak salah hanya karena nomor akun berbeda
   if (n) {
-    if (/(penjualan|sales|revenue|omzet|pendapatan usaha|income from operations)/.test(n) && !/bunga|interest|diskon|retur/.test(n)) return 'Penjualan';
-    if (/(pokok penjualan|hpp|cost of goods|cogs|cost of sales|harga pokok|biaya produksi|pembelian barang)/.test(n)) return 'Beban Pokok Penjualan';
-    if (/(akumulasi|accumulated).*(penyusutan|depresiasi|depreciation)|accum\.?\s*depr/.test(n)) return 'Akumulasi Penyusutan Aset Tetap';
-    if (/(penyusutan|depresiasi|depreciation)/.test(n) && /(beban|biaya|expense|depr)/.test(n)) return 'Beban penyusutan aset tetap';
-    if (/(gaji|upah|thr|salary|salaries|wages|payroll|tunjangan|bonus)/.test(n)) return 'Beban Gaji';
-    if (/(sewa|rent|lease)/.test(n) && !/dibayar di\s*muka|prepaid|pendapatan/.test(n)) return 'Beban Sewa';
-    if (/(bongkar muat|freight|delivery|ekspedisi|pengiriman|shipping)/.test(n)) return 'Beban Bongkar Muat';
-    if (/(pemeliharaan|perbaikan|maintenance|repair)/.test(n)) return 'Beban pemeliharaan aset tetap';
-    if (/(listrik|air|pdam|internet|telepon|telpon|utilitas|utilities|electricity|water|telecom)/.test(n)) return 'Beban Utilitas';
-    if (/(profesional|konsultan|audit|legal|notaris|professional\s*fee|consulting)/.test(n)) return 'Beban Profesional';
-    if (/(konsumsi|makan|meals|entertainment|jamuan)/.test(n)) return 'Beban Konsumsi';
-    if (/(administrasi dan|rtk|perlengkapan|atk|office supplies|stationery)/.test(n)) return 'Beban Administrasi dan rumah tangga kantor';
-    if (/(bunga bank|jasa giro|interest income)/.test(n) && !/beban|biaya|expense/.test(n)) return 'Pendapatan Bunga Bank';
-    if (/(bunga|interest)/.test(n) && /(beban|biaya|expense|pinjaman|loan)/.test(n)) return 'Beban Bunga Bank';
-    if (/(admin.*bank|biaya bank|bank charge|bank fee)/.test(n)) return 'Beban Administrasi Bank';
-    if (/(dibayar di\s*muka|prepaid)/.test(n)) {
-      return /(pajak|tax|pph|ppn|vat)/.test(n) ? 'Pajak dibayar di muka' : 'Biaya Dibayar Di muka';
+    if (/(pokok penjualan|hpp|cost of goods|cogs|cost of sales|harga pokok|biaya produksi|pembelian barang)/.test(n)) candidate = 'Beban Pokok Penjualan';
+    else if (/(penjualan|sales|revenue|omzet|pendapatan usaha|income from operations)/.test(n) && !/bunga|interest|diskon|retur/.test(n)) candidate = 'Penjualan';
+    else if (/(akumulasi|accumulated).*(penyusutan|depresiasi|depreciation)|accum\.?\s*depr/.test(n)) candidate = 'Akumulasi Penyusutan Aset Tetap';
+    else if (/(penyusutan|depresiasi|depreciation)/.test(n) && /(beban|biaya|expense|depr)/.test(n)) candidate = 'Beban penyusutan aset tetap';
+    else if (/(gaji|upah|thr|salary|salaries|wages|payroll|tunjangan|bonus)/.test(n)) candidate = 'Beban Gaji';
+    else if (/(sewa|rent|lease)/.test(n) && !/dibayar di\s*muka|prepaid|pendapatan/.test(n)) candidate = 'Beban Sewa';
+    else if (/(bongkar muat|freight|delivery|ekspedisi|pengiriman|shipping)/.test(n)) candidate = 'Beban Bongkar Muat';
+    else if (/(pemeliharaan|perbaikan|maintenance|repair)/.test(n)) candidate = 'Beban pemeliharaan aset tetap';
+    else if (/(listrik|air|pdam|internet|telepon|telpon|utilitas|utilities|electricity|water|telecom)/.test(n)) candidate = 'Beban Utilitas';
+    else if (/(profesional|konsultan|audit|legal|notaris|professional\s*fee|consulting)/.test(n)) candidate = 'Beban Profesional';
+    else if (/(konsumsi|makan|meals|entertainment|jamuan)/.test(n)) candidate = 'Beban Konsumsi';
+    else if (/(administrasi dan|rtk|perlengkapan|atk|office supplies|stationery)/.test(n)) candidate = 'Beban Administrasi dan rumah tangga kantor';
+    else if (/(bunga bank|jasa giro|interest income)/.test(n) && !/beban|biaya|expense/.test(n)) candidate = 'Pendapatan Bunga Bank';
+    else if (/(bunga|interest)/.test(n) && /(beban|biaya|expense|pinjaman|loan)/.test(n)) candidate = 'Beban Bunga Bank';
+    else if (/(admin.*bank|biaya bank|bank charge|bank fee)/.test(n)) candidate = 'Beban Administrasi Bank';
+    else if (/(dibayar di\s*muka|prepaid)/.test(n)) {
+      candidate = /(pajak|tax|pph|ppn|vat)/.test(n) ? 'Pajak dibayar di muka' : 'Biaya Dibayar Di muka';
     }
-    if (/(pajak dibayar|prepaid tax|lebih bayar pph|ppn masukan)/.test(n)) return 'Pajak dibayar di muka';
-    if (/(piutang|receivable|\bar\b)/.test(n)) return 'Piutang usaha';
-    if (/(persediaan|inventory|stock|merchandise)/.test(n)) return 'Persediaan';
-    if (/(kas|cash|bank|petty cash|rekening)/.test(n) && !/(utang|hutang|payable|loan|bunga|interest|admin|charge)/.test(n)) return 'Kas dan setara kas';
-    if (/(aset tetap|fixed asset|inventaris|kendaraan|vehicle|mesin|machinery|bangunan|building|tanah|land|peralatan|equipment)/.test(n)) return 'Aset Tetap';
-    if (/(hutang pajak|utang pajak|tax payable|taxes payable|ppn keluaran|pph terutang)/.test(n)) return 'Hutang Pajak';
-    if (/(hutang bank|utang bank|bank loan|loan payable)/.test(n)) return 'Hutang Bank';
-    if (/(masih harus dibayar|ymhd|accrued)/.test(n)) return 'Biaya yang masih harus dibayar';
-    if (/(hutang|utang|payable|\bap\b)/.test(n)) return 'Hutang Usaha';
-    if (/(laba ditahan|retained earnings|saldo laba)/.test(n)) return 'Laba Ditahan';
-    if (/(tahun berjalan|laba berjalan|current year earnings|current earnings)/.test(n)) return 'Laba Berjalan';
-    if (/(modal|capital|share capital|equity|saham)/.test(n)) return 'Modal Saham';
-    if (/(beban pajak|biaya pajak|tax expense)/.test(n)) return 'Beban pajak';
-    if (/(beban|biaya|expense)/.test(n)) return 'Beban Umum dan Administrasi Lain';
-    if (/(pendapatan|penghasilan|income|revenue)/.test(n)) return 'Pendapatan Bunga Bank';
+    else if (/(pajak dibayar|prepaid tax|lebih bayar pph|ppn masukan)/.test(n)) candidate = 'Pajak dibayar di muka';
+    else if (/(piutang|receivable|\bar\b)/.test(n)) candidate = 'Piutang usaha';
+    else if (/(persediaan|inventory|stock|merchandise)/.test(n)) candidate = 'Persediaan';
+    else if (/(kas|cash|bank|petty cash|rekening)/.test(n) && !/(utang|hutang|payable|loan|bunga|interest|admin|charge)/.test(n)) candidate = 'Kas dan setara kas';
+    else if (/(aset tetap|fixed asset|inventaris|kendaraan|vehicle|mesin|machinery|bangunan|building|tanah|land|peralatan|equipment)/.test(n)) candidate = 'Aset Tetap';
+    else if (/(hutang pajak|utang pajak|tax payable|taxes payable|ppn keluaran|pph terutang)/.test(n)) candidate = 'Hutang Pajak';
+    else if (/(hutang bank|utang bank|bank loan|loan payable)/.test(n)) candidate = 'Hutang Bank';
+    else if (/(masih harus dibayar|ymhd|accrued)/.test(n)) candidate = 'Biaya yang masih harus dibayar';
+    else if (/(hutang|utang|payable|\bap\b)/.test(n)) candidate = 'Hutang Usaha';
+    else if (/(laba ditahan|retained earnings|saldo laba)/.test(n)) candidate = 'Laba Ditahan';
+    else if (/(tahun berjalan|laba berjalan|current year earnings|current earnings)/.test(n)) candidate = 'Laba Berjalan';
+    else if (/(modal|capital|share capital|equity|saham)/.test(n)) candidate = 'Modal Saham';
+    else if (/(beban pajak|biaya pajak|tax expense)/.test(n)) candidate = 'Beban pajak';
+    else if (/(beban|biaya|expense)/.test(n)) candidate = 'Beban Umum dan Administrasi Lain';
+    else if (/(pendapatan|penghasilan|income|revenue)/.test(n)) candidate = 'Pendapatan Bunga Bank';
   }
 
+  // Jika ada konsistensi FS (mis. prefix 5 sudah masuk PL, jangan pernah jatuhkan ke BS/Aset)
+  if (candidate && allowedFs) {
+    const catFs = getCategoryFs(candidate);
+    if (catFs && catFs !== allowedFs) candidate = '';
+  }
+  if (candidate) return candidate;
+  if (!k) return '';
+
   // 2. Fallback spesifik berdasarkan kode akun jika nama akun belum cukup jelas
-  if (k.startsWith('11.01') || k.startsWith('101') || k.startsWith('111')) return 'Kas dan setara kas';
-  if (k.startsWith('11.02') || k.startsWith('121') || k.startsWith('122')) return 'Piutang usaha';
-  if (k.startsWith('141') || k.startsWith('11.05')) return 'Persediaan';
-  if (k.startsWith('151')) return 'Biaya Dibayar Di muka';
-  if (k.startsWith('161') || k.startsWith('162')) return 'Pajak dibayar di muka';
-  if (k.startsWith('181') || k.startsWith('182') || k.startsWith('12.9')) return 'Akumulasi Penyusutan Aset Tetap';
-  if (k.startsWith('12.') || k.startsWith('171') || k.startsWith('172')) return 'Aset Tetap';
-  if (k.startsWith('201') || k.startsWith('202') || k.startsWith('21.01')) return 'Hutang Usaha';
-  if (k.startsWith('203') || k.startsWith('21.02')) return 'Hutang Bank';
-  if (k.startsWith('221') || k.startsWith('222') || k.startsWith('223') || k.startsWith('224') || k.startsWith('225') || k.startsWith('21.03')) return 'Hutang Pajak';
-  if (k.startsWith('211')) return 'Biaya yang masih harus dibayar';
-  if (k.startsWith('301') || k.startsWith('31.01')) return 'Modal Saham';
-  if (k.startsWith('311') || k.startsWith('31.02')) return 'Laba Ditahan';
-  if (k.startsWith('312') || k.startsWith('31.03')) return 'Laba Berjalan';
+  if (allowedFs !== 'PL') {
+    if (k.startsWith('11.01') || k.startsWith('101') || k.startsWith('111')) return 'Kas dan setara kas';
+    if (k.startsWith('11.02') || k.startsWith('121') || k.startsWith('122')) return 'Piutang usaha';
+    if (k.startsWith('141') || k.startsWith('11.05')) return 'Persediaan';
+    if (k.startsWith('151')) return 'Biaya Dibayar Di muka';
+    if (k.startsWith('161') || k.startsWith('162')) return 'Pajak dibayar di muka';
+    if (k.startsWith('181') || k.startsWith('182') || k.startsWith('12.9')) return 'Akumulasi Penyusutan Aset Tetap';
+    if (k.startsWith('12.') || k.startsWith('171') || k.startsWith('172')) return 'Aset Tetap';
+    if (k.startsWith('201') || k.startsWith('202') || k.startsWith('21.01')) return 'Hutang Usaha';
+    if (k.startsWith('203') || k.startsWith('21.02')) return 'Hutang Bank';
+    if (k.startsWith('221') || k.startsWith('222') || k.startsWith('223') || k.startsWith('224') || k.startsWith('225') || k.startsWith('21.03')) return 'Hutang Pajak';
+    if (k.startsWith('211')) return 'Biaya yang masih harus dibayar';
+    if (k.startsWith('301') || k.startsWith('31.01')) return 'Modal Saham';
+    if (k.startsWith('311') || k.startsWith('31.02')) return 'Laba Ditahan';
+    if (k.startsWith('312') || k.startsWith('31.03')) return 'Laba Berjalan';
+  }
 
   // 3. Fallback digit pertama nomor akun (mis. 1xxx pasti Aset, 2xxx pasti Hutang, dst.)
+  if (allowedFs === 'PL') {
+    if (k.startsWith('4')) return 'Penjualan';
+    if (k.startsWith('5')) return 'Beban Pokok Penjualan';
+    if (k.startsWith('8')) return 'Pendapatan Bunga Bank';
+    return 'Beban Umum dan Administrasi Lain';
+  }
   if (k.startsWith('1')) return 'Aset Tetap';
   if (k.startsWith('2')) return 'Hutang Usaha';
   if (k.startsWith('3')) return 'Modal Saham';
@@ -840,6 +866,44 @@ export function computeTrialBalanceClient(glRows, overrides = {}, priorTb = {}) 
     }
   }
 
+  // Hitung konsistensi BS/PL & section per digit awal nomor akun (berdasarkan override + nama akun, bukan hardcode nomor)
+  const prefixCounts = {};
+  const prefixSecCounts = {};
+  for (const kode of Object.keys(agg)) {
+    const d = kode[0];
+    if (!/\d/.test(d)) continue;
+    prefixCounts[d] = prefixCounts[d] || { BS: 0, PL: 0 };
+    prefixSecCounts[d] = prefixSecCounts[d] || {};
+    const ov = overrides[kode] || {};
+    const pr = priorTb[kode] || {};
+    const nama = String(ov.nama_akun || pr.nama_akun || agg[kode].nama_akun || '').trim();
+    const explicitMap = String(ov.penggolongan || pr.penggolongan || '').trim();
+    const nameGuess = inferPenggolongan('', nama); // tebak murni dari nama akun lebih dulu
+    const refMap = explicitMap || nameGuess;
+    const catFs = refMap ? getCategoryFs(refMap) : null;
+    const catSec = refMap ? CATEGORY_SECTION_MAP[refMap] : null;
+    const weight = explicitMap ? 5 : (nameGuess ? 2 : 1);
+    const baseFs = catFs || ov.fs || pr.fs || inferFsType(kode, nama);
+    if (baseFs === 'BS') prefixCounts[d].BS += weight;
+    else if (baseFs === 'PL') prefixCounts[d].PL += weight;
+    if (catSec) prefixSecCounts[d][catSec] = (prefixSecCounts[d][catSec] || 0) + weight;
+  }
+  const prefixFs = {};
+  const prefixDefaultCat = {};
+  const SECTION_FALLBACK_DESC = {
+    ASSET: 'Aset Tetap', ASSET_FIXED: 'Aset Tetap', LIABILITY: 'Hutang Usaha',
+    EQUITY: 'Modal Saham', EQUITY_CURRENT: 'Modal Saham',
+    REVENUE: 'Penjualan', COGS: 'Beban Pokok Penjualan',
+    OPEX: 'Beban Umum dan Administrasi Lain', OTHER: 'Pendapatan Bunga Bank',
+  };
+  for (const [d, cnt] of Object.entries(prefixCounts)) {
+    prefixFs[d] = cnt.PL > cnt.BS ? 'PL' : (cnt.BS > cnt.PL ? 'BS' : (/[456789]/.test(d) ? 'PL' : 'BS'));
+    const secs = Object.entries(prefixSecCounts[d] || {})
+      .filter(([sec]) => (BS_SECTIONS.has(sec) ? 'BS' : 'PL') === prefixFs[d])
+      .sort((a, b) => b[1] - a[1]);
+    if (secs.length) prefixDefaultCat[d] = SECTION_FALLBACK_DESC[secs[0][0]] || '';
+  }
+
   const tbRows = []; const unmapped = []; const nameConflicts = [];
   let sumAwal = 0; let sumDebit = 0; let sumKredit = 0; let sumBefore = 0; let sumAje = 0; let sumAfter = 0;
 
@@ -853,11 +917,17 @@ export function computeTrialBalanceClient(glRows, overrides = {}, priorTb = {}) 
     if (variants.length > 1) nameConflicts.push({ kode_akun: kode, variants });
 
     const nama = String(ov.nama_akun || pr.nama_akun || mostFreq || base.nama_akun || `Akun ${kode}`).trim();
-    let fs = String(ov.fs || pr.fs || base.fs || inferFsType(kode, nama)).trim();
+    const d = kode[0];
+    const allowedFs = prefixFs[d] || null;
+    let penggolongan = String(ov.penggolongan || pr.penggolongan || '').trim();
+    if (!penggolongan) {
+      const byName = inferPenggolongan('', nama, allowedFs);
+      penggolongan = byName || prefixDefaultCat[d] || inferPenggolongan(kode, nama, allowedFs);
+    }
+    let fs = String(ov.fs || pr.fs || getCategoryFs(penggolongan) || allowedFs || base.fs || inferFsType(kode, nama)).trim();
     if (fs !== 'BS' && fs !== 'PL') fs = inferFsType(kode, nama);
     const saldoAwal = Math.round(toFloat(ov.saldo_awal !== undefined ? ov.saldo_awal : (pr.saldo_awal || 0)) * 100) / 100;
     const aje = Math.round(toFloat(ov.aje || 0) * 100) / 100;
-    const penggolongan = String(ov.penggolongan || pr.penggolongan || '').trim() || inferPenggolongan(kode, nama);
     const saldoBefore = Math.round((saldoAwal + base.debit - base.kredit) * 100) / 100;
     const saldoAfter = Math.round((saldoBefore + aje) * 100) / 100;
 
