@@ -1,0 +1,13 @@
+.git/
+.gitignore
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.cache/
+.pytest_cache/
+*.xlsx.bak
+!Bank_template.xlsx
+!vendor/

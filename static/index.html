@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConvertRK Multi-Bank — PDF Rekening Koran ke GL</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #dfe4ec;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success-bg: #ecfdf5;
+      --success-border: #a7f3d0;
+      --success-text: #065f46;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --err-bg: #fef2f2;
+      --err-border: #fecaca;
+      --err-text: #991b1b;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
+      --info-text: #1e40af;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+      margin-bottom: 20px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 3fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 720px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+    }
+
+    .hint {
+      margin-top: 5px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: var(--radius);
+      padding: 28px 20px;
+      text-align: center;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .dropzone-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .dropzone-sub {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .file-list {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.82rem;
+    }
+
+    .file-chip button {
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .file-chip button:hover { color: var(--err-text); }
+
+    .actions {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    .alert {
+      border-radius: 10px;
+      padding: 13px 16px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      border: 1px solid transparent;
+    }
+
+    .alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+    .alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+    .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .alert-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+
+    .alert ul {
+      margin: 6px 0 0 18px;
+      padding: 0;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 720px) {
+      .metrics { grid-template-columns: 1fr; }
+    }
+
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+
+    .metric-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      background: #fff;
+    }
+
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+      color: #374151;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-ok { background: var(--success-bg); color: var(--success-text); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
+
+    details {
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hidden { display: none; }
+
+    footer {
+      margin-top: 20px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ConvertRK — PDF Rekening Koran ke GL</h1>
+      <p class="subtitle">
+        Bank BCA, BSI, CIMB Niaga, Mandiri, Muamalat, Permata, serta bank lain dengan tabel PDF standar.
+        Satu sheet GL, format Buku Bank asli, tanpa mapping akun.
+      </p>
+    </header>
+
+    <section class="card">
+      <div class="grid-2">
+        <div>
+          <label for="company">Nama perusahaan (opsional)</label>
+          <input id="company" type="text" value="BUKU BANK" />
+        </div>
+        <div>
+          <label for="code">Kode akun bank (untuk seluruh mutasi)</label>
+          <input id="code" type="text" value="111" />
+          <div class="hint">Kode Lawan Akun dan Nama Akun tetap kosong.</div>
+        </div>
+      </div>
+
+      <label>Upload satu atau beberapa PDF/ZIP rekening koran</label>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <div class="dropzone-title">Klik untuk memilih file atau seret PDF / ZIP ke sini</div>
+        <div class="dropzone-sub">Gunakan PDF digital berbasis teks (maks. 100 PDF, total 90 MB). PDF scan/gambar belum didukung.</div>
+        <input id="fileInput" type="file" accept=".pdf,.zip" multiple class="hidden" />
+      </div>
+
+      <div id="fileList" class="file-list"></div>
+
+      <div class="actions">
+        <button id="convertBtn" class="btn btn-primary" disabled>Konversi ke GL</button>
+        <button id="clearBtn" class="btn btn-secondary hidden" type="button">Reset File</button>
+      </div>
+    </section>
+
+    <div id="initialInfo" class="alert alert-info">
+      Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung. Bank lain akan dicoba menggunakan pembacaan tabel standar.
+    </div>
+
+    <div id="errorBox" class="alert alert-error hidden"></div>
+
+    <section id="resultSection" class="hidden">
+      <div class="metrics">
+        <div class="metric-card">
+          <div class="metric-label">Transaksi dibaca</div>
+          <div id="mTx" class="metric-value">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Pemasukan / Debet GL</div>
+          <div id="mDebet" class="metric-value">Rp 0,00</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Pengeluaran / Kredit GL</div>
+          <div id="mKredit" class="metric-value">Rp 0,00</div>
+        </div>
+      </div>
+
+      <div id="statusAlerts"></div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <h2 style="margin:0;">Rekap PDF</h2>
+          <button id="downloadBtn" class="btn btn-primary" type="button">Download GL Excel (1 Sheet, Format Asli)</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bank</th>
+                <th>File</th>
+                <th>Rekening</th>
+                <th>Periode</th>
+                <th class="num">Transaksi</th>
+                <th class="num">Saldo Awal</th>
+                <th class="num">Masuk (Debet GL)</th>
+                <th class="num">Keluar (Kredit GL)</th>
+                <th class="num">Saldo Akhir</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="recapBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details>
+        <summary>Pratinjau 10 transaksi pertama per rekening</summary>
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Bank</th>
+                <th>Tanggal</th>
+                <th>Uraian</th>
+                <th class="num">Debet</th>
+                <th class="num">Kredit</th>
+                <th class="num">Saldo</th>
+              </tr>
+            </thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+      </details>
+
+      <footer>
+        Mapping akun dikosongkan untuk pemeriksaan manual. Jangan mengunggah PDF rekening koran ke GitHub.
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileListEl = document.getElementById('fileList');
+    const convertBtn = document.getElementById('convertBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const initialInfo = document.getElementById('initialInfo');
+    const errorBox = document.getElementById('errorBox');
+    const resultSection = document.getElementById('resultSection');
+    const statusAlerts = document.getElementById('statusAlerts');
+    const recapBody = document.getElementById('recapBody');
+    const previewBody = document.getElementById('previewBody');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    let selectedFiles = [];
+    let latestExcelBase64 = null;
+    let latestFilename = 'GL_Rekening_Koran.xlsx';
+
+    function formatNumber(n) {
+      return new Intl.NumberFormat('id-ID', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(Number(n || 0));
+    }
+
+    function formatRupiah(n) {
+      return 'Rp ' + formatNumber(n);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderFileList() {
+      fileListEl.innerHTML = '';
+      selectedFiles.forEach((file, idx) => {
+        const chip = document.createElement('div');
+        chip.className = 'file-chip';
+        const kb = Math.max(1, Math.round(file.size / 1024));
+        chip.innerHTML = `<span>${escapeHtml(file.name)} (${kb.toLocaleString('id-ID')} KB)</span>`;
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.textContent = '×';
+        rm.title = 'Hapus file';
+        rm.onclick = () => {
+          selectedFiles.splice(idx, 1);
+          renderFileList();
+        };
+        chip.appendChild(rm);
+        fileListEl.appendChild(chip);
+      });
+
+      const hasFiles = selectedFiles.length > 0;
+      convertBtn.disabled = !hasFiles;
+      clearBtn.classList.toggle('hidden', !hasFiles);
+      initialInfo.classList.toggle('hidden', hasFiles);
+    }
+
+    function addFiles(files) {
+      for (const f of files) {
+        const lower = f.name.toLowerCase();
+        if (!lower.endsWith('.pdf') && !lower.endsWith('.zip')) continue;
+        selectedFiles.push(f);
+      }
+      renderFileList();
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      addFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', (e) => {
+      addFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    clearBtn.addEventListener('click', () => {
+      selectedFiles = [];
+      latestExcelBase64 = null;
+      resultSection.classList.add('hidden');
+      errorBox.classList.add('hidden');
+      renderFileList();
+    });
+
+    convertBtn.addEventListener('click', async () => {
+      if (!selectedFiles.length) return;
+
+      errorBox.classList.add('hidden');
+      resultSection.classList.add('hidden');
+      convertBtn.disabled = true;
+      const originalText = convertBtn.textContent;
+      convertBtn.innerHTML = '<span class="spinner"></span> Memproses PDF...';
+
+      try {
+        const form = new FormData();
+        form.append('company', document.getElementById('company').value || 'BUKU BANK');
+        form.append('code', document.getElementById('code').value || '111');
+        selectedFiles.forEach((f) => form.append('files', f));
+
+        const res = await fetch('/api/convert', { method: 'POST', body: form });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || data.detail || 'Gagal memproses PDF.');
+        }
+
+        document.getElementById('mTx').textContent = Number(data.summary.total_transactions).toLocaleString('id-ID');
+        document.getElementById('mDebet').textContent = formatRupiah(data.summary.total_debet);
+        document.getElementById('mKredit').textContent = formatRupiah(data.summary.total_kredit);
+
+        const alerts = [];
+        if (data.failures.length) {
+          alerts.push(
+            `<div class="alert alert-error"><strong>${data.failures.length} PDF tidak berhasil diproses — data dari PDF ini TIDAK masuk Excel:</strong><ul>${data.failures.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`
+          );
+        }
+        if (data.dupes.length) {
+          alerts.push(
+            `<div class="alert alert-info"><ul>${data.dupes.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul></div>`
+          );
+        }
+        if (data.summary.has_critical_issues) {
+          alerts.push(
+            `<div class="alert alert-error">Sebagian transaksi belum dapat dinyatakan lengkap/cocok. Periksa catatan rekonsiliasi sebelum memakai GL untuk pembukuan.</div>`
+          );
+        } else if (!data.failures.length) {
+          alerts.push(
+            `<div class="alert alert-success">Seluruh file yang dibaca lolos pemeriksaan yang tersedia (catatan inferensi saldo ditampilkan jika ada).</div>`
+          );
+        }
+        if (data.issues.length) {
+          alerts.push(
+            `<div class="alert alert-warn"><strong>Catatan dan peringatan (${data.issues.length}):</strong><ul>${data.issues.map(i => `<li><strong>${escapeHtml(i.file)}</strong>: ${escapeHtml(i.message)}</li>`).join('')}</ul></div>`
+          );
+        }
+        statusAlerts.innerHTML = alerts.join('');
+
+        recapBody.innerHTML = data.recap.map(r => `
+          <tr>
+            <td>${escapeHtml(r.bank)}</td>
+            <td>${escapeHtml(r.file)}</td>
+            <td>${escapeHtml(r.rekening)}</td>
+            <td>${escapeHtml(r.periode)}</td>
+            <td class="num">${Number(r.transaksi).toLocaleString('id-ID')}</td>
+            <td class="num">${formatNumber(r.saldo_awal)}</td>
+            <td class="num">${formatNumber(r.debet)}</td>
+            <td class="num">${formatNumber(r.kredit)}</td>
+            <td class="num">${formatNumber(r.saldo_akhir)}</td>
+            <td><span class="badge ${r.status === 'SESUAI' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(r.status)}</span></td>
+          </tr>
+        `).join('');
+
+        previewBody.innerHTML = data.preview.map(p => `
+          <tr>
+            <td>${escapeHtml(p.bank)}</td>
+            <td>${escapeHtml(p.tanggal)}</td>
+            <td style="white-space:pre-line;">${escapeHtml(p.uraian)}</td>
+            <td class="num">${formatNumber(p.debet)}</td>
+            <td class="num">${formatNumber(p.kredit)}</td>
+            <td class="num">${formatNumber(p.saldo)}</td>
+          </tr>
+        `).join('');
+
+        latestExcelBase64 = data.excel_base64;
+        latestFilename = data.filename || 'GL_Rekening_Koran.xlsx';
+        resultSection.classList.remove('hidden');
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('hidden');
+      } finally {
+        convertBtn.disabled = selectedFiles.length === 0;
+        convertBtn.textContent = originalText;
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!latestExcelBase64) return;
+      const bin = atob(latestExcelBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = latestFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>

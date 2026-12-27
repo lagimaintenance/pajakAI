@@ -1,0 +1,9 @@
+vendor/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env*
+.firebaserc
+.pytest_cache/

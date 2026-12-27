@@ -1,28 +1,36 @@
 """ConvertRK multi-bank: PDF rekening koran menjadi satu sheet GL berformat asli.
-Jalankan: python -m streamlit run app.py
+Jalankan: uvicorn app:app --host 0.0.0.0 --port 8080
 """
 from __future__ import annotations
-from datetime import date
+
+import base64
 from copy import copy
 from decimal import Decimal
+import hashlib
 from io import BytesIO
+import os
 from pathlib import Path
+from typing import List
 import xml.etree.ElementTree as ET
 import zipfile
-import hashlib
 
-import streamlit as st
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from openpyxl import load_workbook
-from multi_bank_parser import ParsingError, parse_bank_pdf, expand_uploads
+
+from multi_bank_parser import ParsingError, expand_uploads, parse_bank_pdf
 
 GagalBaca = ParsingError
 
-# ====== 2. MENGISI TEMPLATE EXCEL ASLI (FORMAT BANK) ======
+# ====== 1. MENGISI TEMPLATE EXCEL ASLI (FORMAT BANK) ======
 # Bank_template.xlsx adalah versi KOSONG dan anonim dari file Bank(1).xlsx.
 # Font, warna, border, tinggi header, dan lebar kolom tetap dari file contoh.
 # Semua transaksi masuk ke SATU sheet GL, hanya 10 kolom A:J.
 
-TEMPLATE = Path(__file__).with_name('Bank_template.xlsx')
+BASE_DIR = Path(__file__).resolve().parent
+TEMPLATE = BASE_DIR / 'Bank_template.xlsx'
+STATIC_DIR = BASE_DIR / 'static'
 KOLOM = [
     'Tanggal', 'No. Bukti', 'Kode Akun', 'Kode Lawan Akun', 'Nama Akun',
     'Uraian', 'Debet', 'Kredit', 'Saldo', 'Nama Vendor',
@@ -78,17 +86,22 @@ def buat_excel(statements, company: str, code: str) -> bytes:
         year_set = sorted({s['year'] for s in statements})
         ws['A3'] = year_set[0] if len(year_set) == 1 else ', '.join(map(str, year_set))
 
-        bank_code = (int(code) if code.isdigit() and len(code) <= 14
-                     and not code.startswith('0') else teks_aman_excel(code))
+        bank_code = (
+            int(code) if code.isdigit() and len(code) <= 14
+            and not code.startswith('0') else teks_aman_excel(code)
+        )
         row_num = 7
         statements = sorted(statements, key=lambda s: (
             s['rekening'], s['year'], s['month'], s['file']))
-        for index, stmt in enumerate(statements):
+        for stmt in statements:
             # Satu baris SALDO BANK AWAL untuk tiap periode/rekening.
             # Bukan mutasi, sehingga tidak dihitung sebagai debit/kredit.
             for col in range(1, 11):
                 ws.cell(row_num, col)._style = copy(saldo_style[col - 1])
-            ws.cell(row_num, 6).value = f'SALDO BANK AWAL - {stmt["bank"]} - {stmt["rekening"]} - {stmt["month"]:02d}/{stmt["year"]}'
+            ws.cell(row_num, 6).value = (
+                f'SALDO BANK AWAL - {stmt["bank"]} - {stmt["rekening"]} '
+                f'- {stmt["month"]:02d}/{stmt["year"]}'
+            )
             ws.cell(row_num, 9).value = float(stmt['saldo_awal'])
             ws.row_dimensions[row_num].height = original_row7_height
             row_num += 1
@@ -150,94 +163,151 @@ def buat_excel(statements, company: str, code: str) -> bytes:
         raise GagalBaca(f'Gagal membuat Excel: {type(exc).__name__}: {exc}') from exc
 
 
+# ====== 2. FASTAPI WEB APPLICATION ======
 
-# ===== STREAMLIT =====
-def rupiah(n):
-    return 'Rp ' + f'{n:,.2f}'.replace(',', 'X').replace('.', ',').replace('X','.')
+class _UploadedBytes:
+    """Adapter file upload FastAPI agar kompatibel dengan expand_uploads."""
+
+    def __init__(self, name: str, data: bytes):
+        self.name = name
+        self._data = data
+
+    def getvalue(self) -> bytes:
+        return self._data
 
 
-def main():
-    st.set_page_config(page_title='ConvertRK Multi-Bank',page_icon='📑',layout='wide')
-    st.title('ConvertRK — PDF Rekening Koran ke GL')
-    st.caption('Bank BCA, BSI, CIMB Niaga, Mandiri, Muamalat, Permata, serta bank lain dengan tabel PDF standar. ' 
-               'Satu sheet GL, format Buku Bank asli, tanpa mapping akun.')
-    a,b=st.columns([3,1])
-    with a:
-        company=st.text_input('Nama perusahaan (opsional)',value='BUKU BANK')
-    with b:
-        code=st.text_input('Kode akun bank (untuk seluruh mutasi)',value='111',help='Kode Lawan Akun dan Nama Akun tetap kosong.')
-    uploads=st.file_uploader('Upload satu atau beberapa PDF/ZIP rekening koran',
-                             type=['pdf','zip'],accept_multiple_files=True)
-    if not uploads:
-        st.info('Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung. ' 
-                'Bank lain akan dicoba menggunakan pembacaan tabel standar.')
-        return
-    signature=(tuple((f.name,f.size,hashlib.sha256(f.getvalue()).hexdigest()) for f in uploads),company,code)
-    if st.button('Konversi ke GL',type='primary'):
-        st.session_state.pop('convertRK_result',None)
-        try:
-            candidates=expand_uploads(uploads)
-            if not candidates:raise ParsingError('Tidak ditemukan PDF dalam unggahan.')
-            statements=[];failures=[];dupes=[];seen=set()
-            progress=st.progress(0,text='Memproses PDF rekening koran...')
-            for index,(filename,content) in enumerate(candidates,1):
-                sha=hashlib.sha256(content).hexdigest()
-                if sha in seen:
-                    dupes.append(filename + ': file identik sudah diproses, tidak dimasukkan dua kali.')
-                    continue
-                seen.add(sha)
-                progress.progress(index/len(candidates),text=f'Membaca {filename}... ({index}/{len(candidates)})')
-                try:statements.append(parse_bank_pdf(content,filename))
-                except ParsingError as err:failures.append(f'{filename}: {err}')
-            progress.empty()
-            if not statements:raise ParsingError('Tidak ada PDF berhasil diproses.\n'+'\n'.join(failures))
-            output=buat_excel(statements,company,code.strip() or '111')
-            st.session_state['convertRK_result']=(signature,statements,output,failures,dupes)
-        except ParsingError as err:st.error(str(err))
-    result=st.session_state.get('convertRK_result')
-    if not result:return
-    saved,statements,data,failures,dupes=result
-    if saved!=signature:
-        st.warning('Unggahan/pengaturan berubah. Klik Konversi lagi.')
-        return
-    m1,m2,m3=st.columns(3)
-    m1.metric('Transaksi dibaca',f'{sum(len(x["transactions"]) for x in statements):,}')
-    m2.metric('Pemasukan / Debet GL',rupiah(sum((x['debet'] for x in statements),Decimal(0))))
-    m3.metric('Pengeluaran / Kredit GL',rupiah(sum((x['kredit'] for x in statements),Decimal(0))))
-    if failures:
-        st.error(f'{len(failures)} PDF tidak berhasil diproses — data dari PDF ini TIDAK masuk Excel:')
-        for f in failures:st.write('• '+f)
-    if dupes:
-        for d in dupes:st.info(d)
-    issues=[(s['file'],x) for s in statements for x in s['warnings']]
-    critical=lambda x:not ('dihitung dari transaksi pertama' in x or 'memakai saldo transaksi terakhir' in x)
-    if any(critical(msg) for _,msg in issues):
-        st.error('Sebagian transaksi belum dapat dinyatakan lengkap/cocok. Periksa catatan rekonsiliasi sebelum memakai GL untuk pembukuan.')
-    elif not failures:
-        st.success('Seluruh file yang dibaca lolos pemeriksaan yang tersedia (catatan inferensi saldo ditampilkan jika ada).')
-    if issues:
-        with st.expander(f'Catatan dan peringatan: {len(issues)}',expanded=True):
-            for file,msg in issues:st.write(f'• **{file}**: {msg}')
-    st.subheader('Rekap PDF')
-    st.dataframe([{'Bank':s['bank'],'File':s['file'],'Rekening':s['rekening'],
-                   'Periode':f'{s["month"]:02d}/{s["year"]}',
-                   'Transaksi':len(s['transactions']),
-                   'Saldo Awal':float(s['saldo_awal']),'Masuk (Debet GL)':float(s['debet']),
-                   'Keluar (Kredit GL)':float(s['kredit']), 'Saldo Akhir':float(s['saldo_akhir']),
-                   'Status':'SESUAI' if not s['warnings'] else 'CATATAN/PERLU CEK'} for s in statements],
-                 hide_index=True,use_container_width=True)
-    sample=[]
+app = FastAPI(title='ConvertRK Multi-Bank', version='2.0.0')
+if STATIC_DIR.is_dir():
+    app.mount('/static', StaticFiles(directory=str(STATIC_DIR)), name='static')
+
+
+@app.get('/health')
+async def health():
+    return {'status': 'ok'}
+
+
+@app.get('/', response_class=HTMLResponse)
+async def index():
+    index_path = STATIC_DIR / 'index.html'
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail='Frontend tidak ditemukan.')
+    return HTMLResponse(index_path.read_text(encoding='utf-8'))
+
+
+@app.post('/api/convert')
+async def convert_pdfs(
+    company: str = Form('BUKU BANK'),
+    code: str = Form('111'),
+    files: List[UploadFile] = File(...),
+):
+    if not files:
+        raise HTTPException(status_code=400, detail='Pilih minimal satu file PDF atau ZIP.')
+
+    uploaded_items = []
+    for f in files:
+        raw = await f.read()
+        filename = f.filename or 'dokumen.pdf'
+        if not filename.lower().endswith(('.pdf', '.zip')):
+            raise HTTPException(
+                status_code=400,
+                detail=f'Format file tidak didukung: {filename}. Gunakan PDF atau ZIP.',
+            )
+        uploaded_items.append(_UploadedBytes(filename, raw))
+
+    try:
+        candidates = expand_uploads(uploaded_items)
+        if not candidates:
+            raise ParsingError('Tidak ditemukan PDF dalam unggahan.')
+
+        statements = []
+        failures = []
+        dupes = []
+        seen = set()
+
+        for filename, content in candidates:
+            sha = hashlib.sha256(content).hexdigest()
+            if sha in seen:
+                dupes.append(f'{filename}: file identik sudah diproses, tidak dimasukkan dua kali.')
+                continue
+            seen.add(sha)
+            try:
+                statements.append(parse_bank_pdf(content, filename))
+            except ParsingError as err:
+                failures.append(f'{filename}: {err}')
+
+        if not statements:
+            raise ParsingError('Tidak ada PDF berhasil diproses.\n' + '\n'.join(failures))
+
+        output_bytes = buat_excel(statements, company, code.strip() or '111')
+    except ParsingError as err:
+        return JSONResponse(status_code=422, content={'error': str(err)})
+
+    issues = [
+        {'file': s['file'], 'message': msg}
+        for s in statements
+        for msg in s['warnings']
+    ]
+    has_critical_issues = any(
+        not ('dihitung dari transaksi pertama' in item['message']
+             or 'memakai saldo transaksi terakhir' in item['message'])
+        for item in issues
+    )
+
+    recap = [
+        {
+            'bank': s['bank'],
+            'file': s['file'],
+            'rekening': s['rekening'],
+            'periode': f'{s["month"]:02d}/{s["year"]}',
+            'transaksi': len(s['transactions']),
+            'saldo_awal': float(s['saldo_awal']),
+            'debet': float(s['debet']),
+            'kredit': float(s['kredit']),
+            'saldo_akhir': float(s['saldo_akhir']),
+            'status': 'SESUAI' if not s['warnings'] else 'CATATAN/PERLU CEK',
+        }
+        for s in statements
+    ]
+
+    preview = []
     for s in statements:
         for t in s['transactions'][:10]:
-            sample.append({'Bank':s['bank'],'Tanggal':str(t['tanggal']),'Uraian':t['uraian'],
-                           'Debet':float(t['debet']),'Kredit':float(t['kredit']),'Saldo':float(t['saldo'])})
-    with st.expander('Pratinjau 10 transaksi pertama per rekening',expanded=False):
-        st.dataframe(sample,hide_index=True,use_container_width=True)
-    st.download_button('⬇️ Download GL Excel (1 Sheet, Format Asli)',data=data,
-                       file_name='GL_Rekening_Koran.xlsx',
-                       mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',type='primary')
-    st.caption('Mapping akun dikosongkan untuk pemeriksaan manual. ' 
-               'Untuk data bank rahasia, jalankan aplikasi di Mac lokal. ' 
-               'Jangan mengunggah PDF rekening koran ke GitHub.')
+            preview.append({
+                'bank': s['bank'],
+                'tanggal': str(t['tanggal']),
+                'uraian': t['uraian'],
+                'debet': float(t['debet']),
+                'kredit': float(t['kredit']),
+                'saldo': float(t['saldo']),
+            })
 
-if __name__ == '__main__':main()
+    total_transactions = sum(len(s['transactions']) for s in statements)
+    total_debet = float(sum((s['debet'] for s in statements), Decimal(0)))
+    total_kredit = float(sum((s['kredit'] for s in statements), Decimal(0)))
+
+    return {
+        'summary': {
+            'total_transactions': total_transactions,
+            'total_debet': total_debet,
+            'total_kredit': total_kredit,
+            'has_critical_issues': has_critical_issues,
+        },
+        'failures': failures,
+        'dupes': dupes,
+        'issues': issues,
+        'recap': recap,
+        'preview': preview,
+        'excel_base64': base64.b64encode(output_bytes).decode('ascii'),
+        'filename': 'GL_Rekening_Koran.xlsx',
+    }
+
+
+if __name__ == '__main__':
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host='0.0.0.0',
+        port=int(os.environ.get('PORT', '8080')),
+    )
+
