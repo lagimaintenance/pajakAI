@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PajakAI (ConvertRK) — 100% Client-Side Rekening Koran, SPT 1771 & SPT Masa</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #dfe4ec;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success-bg: #ecfdf5;
+      --success-border: #a7f3d0;
+      --success-text: #065f46;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --err-bg: #fef2f2;
+      --err-border: #fecaca;
+      --err-text: #991b1b;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
+      --info-text: #1e40af;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1220px; margin: 0 auto; padding: 24px 20px 56px; }
+    header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      flex-wrap: wrap; gap: 16px; margin-bottom: 20px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    h2 { font-size: 1.12rem; margin: 0 0 12px; }
+    h3 { font-size: 0.98rem; margin: 0 0 10px; }
+
+    .mode-tabs {
+      display: inline-flex; background: #e2e8f0; border-radius: 10px; padding: 4px; gap: 4px;
+    }
+    .mode-tab {
+      border: none; background: transparent; padding: 8px 16px; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600; color: #475569; cursor: pointer;
+    }
+    .mode-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+    .stepper {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 20px;
+    }
+    @media (max-width: 820px) { .stepper { grid-template-columns: 1fr; } }
+    .step-btn {
+      display: flex; align-items: center; gap: 10px; text-align: left;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; cursor: pointer; transition: all 0.15s;
+    }
+    .step-btn.active { border-color: var(--primary); background: #eff6ff; box-shadow: 0 0 0 2px rgba(29,78,216,0.12); }
+    .step-btn.done { border-color: #6ee7b7; }
+    .step-num {
+      width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center;
+      font-size: 0.8rem; font-weight: 700; background: #e2e8f0; color: #334155; flex-shrink: 0;
+    }
+    .step-btn.active .step-num { background: var(--primary); color: #fff; }
+    .step-btn.done .step-num { background: #059669; color: #fff; }
+    .step-title { font-size: 0.84rem; font-weight: 600; color: var(--text); }
+    .step-sub { font-size: 0.74rem; color: var(--muted); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: 0 1px 3px rgba(17,24,39,0.04); margin-bottom: 18px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    @media (max-width: 820px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 5px; }
+    input[type="text"], input[type="number"], input[type="date"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.9rem; color: var(--text); background: #fff;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(29,78,216,0.12); }
+    .hint { margin-top: 4px; font-size: 0.76rem; color: var(--muted); }
+
+    .dropzone {
+      border: 2px dashed #cbd5e1; border-radius: var(--radius); padding: 24px 18px;
+      text-align: center; background: #f8fafc; cursor: pointer; transition: 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: #eff6ff; }
+    .dropzone-title { font-weight: 600; margin-bottom: 4px; }
+    .dropzone-sub { font-size: 0.82rem; color: var(--muted); }
+
+    .file-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .file-chip {
+      display: inline-flex; align-items: center; gap: 8px; background: #f1f5f9;
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem;
+    }
+    .file-chip button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
+
+    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem;
+      font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-success { background: #059669; color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #047857; }
+    .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    .alert { border-radius: 10px; padding: 12px 15px; margin-bottom: 14px; font-size: 0.88rem; border: 1px solid transparent; }
+    .alert-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+    .alert-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+    .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .alert-error { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .metric-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 3px; }
+    .metric-value { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; max-height: 460px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; background: #fff; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { background: #f8fafc; font-weight: 600; color: #374151; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+    tr:last-child td { border-bottom: none; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .total-row td { font-weight: 700; background: #f8fafc; border-top: 2px solid #cbd5e1; }
+
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+    .badge-ok { background: var(--success-bg); color: var(--success-text); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge-err { background: var(--err-bg); color: var(--err-text); }
+
+    .step-nav {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .inline-input { padding: 4px 6px !important; font-size: 0.82rem !important; min-width: 95px; }
+    .hidden { display: none !important; }
+    .spinner {
+      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>PajakAI — Rekening Koran & SPT 1771 Pipeline</h1>
+        <p class="subtitle">Konversi PDF Rekening Koran ke GL + 5-Step Accounting & Indonesian Tax (SPT 1771) Workbook</p>
+      </div>
+      <div class="mode-tabs">
+        <button id="tabRkBtn" class="mode-tab active" type="button">1. Rekening Koran → GL</button>
+        <button id="tabPipeBtn" class="mode-tab" type="button">2. Pipeline SPT 1771 (5 Langkah)</button>
+        <button id="tabSptBtn" class="mode-tab" type="button">3. Rekap SPT Masa</button>
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- MODE 1: EXISTING REKENING KORAN -> GL CONVERTER           -->
+    <!-- ========================================================= -->
+    <div id="rkSection">
+      <section class="card">
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="company">Nama perusahaan (opsional)</label>
+            <input id="company" type="text" value="" placeholder="Masukkan nama perusahaan..." />
+          </div>
+          <div>
+            <label for="code">Kode akun bank (untuk seluruh mutasi)</label>
+            <input id="code" type="text" value="111" />
+            <div class="hint">Kode Lawan Akun dan Nama Akun tetap kosong.</div>
+          </div>
+        </div>
+        <label>Upload satu atau beberapa PDF/ZIP rekening koran</label>
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <div class="dropzone-title">Klik untuk memilih file atau seret PDF / ZIP ke sini</div>
+          <div class="dropzone-sub">Bank BCA, BSI, CIMB Niaga, Mandiri, Muamalat, Permata, serta tabel PDF standar (maks. 100 PDF, 90 MB).</div>
+          <input id="fileInput" type="file" accept=".pdf,.zip" multiple class="hidden" />
+        </div>
+        <div id="fileList" class="file-list"></div>
+        <div class="actions" style="margin-top:16px;">
+          <button id="convertBtn" class="btn btn-primary" disabled>Konversi ke GL</button>
+          <button id="clearBtn" class="btn btn-secondary hidden" type="button">Reset File</button>
+        </div>
+      </section>
+
+      <div id="initialInfo" class="alert alert-info">
+        Gunakan PDF digital berbasis teks. PDF scan/gambar belum didukung.
+      </div>
+      <div id="errorBox" class="alert alert-error hidden"></div>
+
+      <section id="resultSection" class="hidden">
+        <div class="metrics">
+          <div class="metric-card"><div class="metric-label">Transaksi dibaca</div><div id="mTx" class="metric-value">0</div></div>
+          <div class="metric-card"><div class="metric-label">Pemasukan / Debet GL</div><div id="mDebet" class="metric-value">Rp 0,00</div></div>
+          <div class="metric-card"><div class="metric-label">Pengeluaran / Kredit GL</div><div id="mKredit" class="metric-value">Rp 0,00</div></div>
+        </div>
+        <div id="statusAlerts"></div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+            <h2 style="margin:0;">Rekap PDF</h2>
+            <div class="actions">
+              <button id="downloadBtn" class="btn btn-primary" type="button">Download GL Excel (1 Sheet)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bank</th><th>File</th><th>Rekening</th><th>Periode</th>
+                  <th class="num">Transaksi</th><th class="num">Saldo Awal</th>
+                  <th class="num">Masuk (Debet GL)</th><th class="num">Keluar (Kredit GL)</th>
+                  <th class="num">Saldo Akhir</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recapBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <details class="card" style="padding:14px 18px;">
+          <summary style="cursor:pointer;font-weight:600;">Pratinjau 10 transaksi pertama per rekening</summary>
+          <div class="table-wrap" style="margin-top:12px;">
+            <table>
+              <thead><tr><th>Bank</th><th>Tanggal</th><th>Uraian</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MODE 2: 5-STEP SPT 1771 PIPELINE WIZARD                   -->
+    <!-- ========================================================= -->
+    <div id="pipeSection" class="hidden">
+      <!-- Top Config Bar -->
+      <div class="card" style="padding:14px 18px;">
+        <div class="grid-3">
+          <div>
+            <label for="pipeCompany">Nama Perusahaan</label>
+            <input id="pipeCompany" type="text" value="" placeholder="Masukkan nama perusahaan..." />
+          </div>
+          <div>
+            <label for="pipeYear">Tahun Pajak</label>
+            <input id="pipeYear" type="number" value="2025" min="2000" max="2100" />
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px;">
+            <button id="loadSampleBtn" class="btn btn-secondary" type="button">Muat Contoh Data Lengkap</button>
+            <button id="exportXlsxBtn" class="btn btn-success" type="button">Export 7-Sheet Excel (.xlsx)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5-Step Stepper -->
+      <div class="stepper">
+        <button class="step-btn active" data-step="1" type="button">
+          <span class="step-num">1</span>
+          <div><div class="step-title">Konsolidasi GL</div><div class="step-sub">Multi-sheet → GL</div></div>
+        </button>
+        <button class="step-btn" data-step="2" type="button">
+          <span class="step-num">2</span>
+          <div><div class="step-title">Aset Tetap (FA)</div><div class="step-sub">Penyusutan & Auto-FA</div></div>
+        </button>
+        <button class="step-btn" data-step="3" type="button">
+          <span class="step-num">3</span>
+          <div><div class="step-title">Trial Balance (TB)</div><div class="step-sub">Saldo Awal, AJE, CoA</div></div>
+        </button>
+        <button class="step-btn" data-step="4" type="button">
+          <span class="step-num">4</span>
+          <div><div class="step-title">Working Paper (WP)</div><div class="step-sub">Fiskal & PPh 1771</div></div>
+        </button>
+        <button class="step-btn" data-step="5" type="button">
+          <span class="step-num">5</span>
+          <div><div class="step-title">BS & PL</div><div class="step-sub">Neraca, Laba Rugi, Export</div></div>
+        </button>
+      </div>
+
+      <div id="pipeError" class="alert alert-error hidden"></div>
+
+      <!-- STEP 1: GL CONSOLIDATION -->
+      <div id="step1Panel" class="step-panel">
+        <div class="card">
+          <h2>Step 1: Konsolidasi Multi-Sheet General Ledger (GL) & Referensi Tahun Lalu</h2>
+          <div style="margin-bottom:14px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+            <label for="priorModeSelect">Mode Referensi Tahun Lalu (Opsional)</label>
+            <div class="grid-2" style="gap:12px;align-items:center;">
+              <select id="priorModeSelect">
+                <option value="A">Mode A — Current-Year GL Only (Tanpa Referensi)</option>
+                <option value="B">Mode B — Prior-Year TB Reference (.xlsx)</option>
+                <option value="C">Mode C — Full Prior-Year Working Paper Workbook (.xlsx)</option>
+              </select>
+              <div id="priorUploadBox" class="actions hidden">
+                <input id="priorRefInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+                <button id="pickPriorRefBtn" class="btn btn-secondary btn-sm" type="button">Upload Referensi Tahun Lalu (.xlsx)</button>
+                <span id="priorRefStatus" class="hint"></span>
+              </div>
+            </div>
+            <div id="priorRolloverSummary" class="hint" style="margin-top:6px;"></div>
+          </div>
+
+          <p class="hint" style="margin-bottom:12px;">Upload workbook Excel akuntansi klien (mis. <code>KAS</code>, <code>MANDIRI 1141</code>, <code>MANDIRI 799</code>, <code>MEMO</code>). Aplikasi otomatis mendeteksi sheet jurnal dan mencocokkan akun kas/bank dari CoA/WP.</p>
+          <div class="actions" style="margin-bottom:12px;">
+            <input id="glExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+            <button id="pickGlExcelBtn" class="btn btn-primary" type="button">Upload Workbook Excel (.xlsx)</button>
+            <span id="glFileStatus" class="hint"></span>
+          </div>
+          <datalist id="coaDatalist"></datalist>
+          <div id="sheetPickerBox" class="hidden" style="margin-top:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <strong style="font-size:0.88rem;">Konfigurasi Sheet Sumber GL</strong>
+              <div class="actions">
+                <button id="toggleAllSheetsBtn" class="btn btn-secondary btn-sm" type="button">Tampilkan Semua Sheet</button>
+                <button id="mergeSheetsBtn" class="btn btn-primary btn-sm" type="button">Gabungkan Sheet Terpilih</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:40px;">Pilih</th>
+                    <th>Nama Sheet</th>
+                    <th class="num">Est. Baris</th>
+                    <th>Mode Buku</th>
+                    <th>Counter Kode Akun</th>
+                    <th>Counter Nama Akun</th>
+                  </tr>
+                </thead>
+                <tbody id="sheetConfigBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="step1Preview" class="hidden">
+          <div class="metrics">
+            <div class="metric-card"><div class="metric-label">Total Baris GL</div><div id="s1Rows" class="metric-value">0</div></div>
+            <div class="metric-card"><div class="metric-label">Total Debet</div><div id="s1Debet" class="metric-value">0</div></div>
+            <div class="metric-card"><div class="metric-label">Total Kredit</div><div id="s1Kredit" class="metric-value">0</div></div>
+            <div class="metric-card"><div class="metric-label">Variance (Debet - Kredit)</div><div id="s1Var" class="metric-value">0</div></div>
+          </div>
+          <div id="s1BalanceAlert"></div>
+          <div class="card">
+            <h3>Ringkasan Sumber Sheet</h3>
+            <div class="table-wrap" style="margin-bottom:16px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sumber</th><th>Mode</th><th class="num">Source Rows</th><th class="num">Mirrored Rows</th>
+                    <th class="num">Final GL Rows</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Variance</th>
+                  </tr>
+                </thead>
+                <tbody id="s1BreakdownBody"></tbody>
+              </table>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <h3 style="margin:0;">Pratinjau GL Terkonsolidasi</h3>
+              <input id="glSearchInput" type="text" placeholder="Cari akun / keterangan / sumber..." style="max-width:280px;" />
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th><th>Kode</th><th>Nama Akun</th><th>FS</th><th>Sumber</th>
+                    <th>Keterangan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th><th class="num">Bln</th><th>Ket. Fiskal</th>
+                  </tr>
+                </thead>
+                <tbody id="s1GlBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-nav">
+          <span></span>
+          <button class="btn btn-primary next-step-btn" data-next="2" type="button">Lanjut ke Step 2: Aset Tetap →</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: FIXED ASSETS -->
+      <div id="step2Panel" class="step-panel hidden">
+        <div class="card">
+          <h2>Step 2: Penyusutan Aset Tetap Fiskal (UU PPh Pasal 11 / PMK 72/2023)</h2>
+          <div class="actions" style="margin-bottom:14px;">
+            <input id="faExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+            <button id="pickFaExcelBtn" class="btn btn-secondary" type="button">Import Daftar Aset (.xlsx)</button>
+            <button id="detectFaBtn" class="btn btn-secondary" type="button">Deteksi Pembelian Aset (12.xx / 17x) dari GL</button>
+            <button id="recalcFaBtn" class="btn btn-primary" type="button">Hitung Penyusutan & Jurnal Auto-FA</button>
+          </div>
+          <div style="padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+            <div style="font-weight:600;font-size:0.84rem;margin-bottom:8px;">Tambah Aset Baru</div>
+            <div class="grid-4" style="gap:10px;">
+              <div><label>Keterangan Aset</label><input id="newFaKet" type="text" placeholder="Laptop / Kendaraan" /></div>
+              <div><label>Tanggal Perolehan</label><input id="newFaDate" type="date" value="2025-03-15" /></div>
+              <div><label>Harga Perolehan (Rp)</label><input id="newFaCost" type="number" value="24000000" /></div>
+              <div>
+                <label>Golongan Fiskal</label>
+                <select id="newFaGol">
+                  <option value="Golongan 1">Golongan 1 (4 Thn - 25%)</option>
+                  <option value="Golongan 2">Golongan 2 (8 Thn - 12.5%)</option>
+                  <option value="Golongan 3">Golongan 3 (16 Thn - 6.25%)</option>
+                  <option value="Golongan 4">Golongan 4 (20 Thn - 5%)</option>
+                  <option value="Bangunan Permanen">Bangunan Permanen (20 Thn - 5%)</option>
+                  <option value="Bangunan Non-Permanen">Bangunan Non-Permanen (10 Thn - 10%)</option>
+                </select>
+              </div>
+            </div>
+            <button id="addFaBtn" class="btn btn-primary btn-sm" style="margin-top:10px;" type="button">+ Tambah Aset</button>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric-card"><div class="metric-label">Total Harga Perolehan</div><div id="s2Cost" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">Penyusutan Tahun Berjalan</div><div id="s2Depr" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">Akumulasi Penyusutan</div><div id="s2Accum" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">Total Nilai Buku (NBV)</div><div id="s2Nbv" class="metric-value">Rp 0</div></div>
+        </div>
+
+        <div class="card">
+          <h3>Daftar Aset Tetap Fiskal</h3>
+          <div class="table-wrap" style="margin-bottom:16px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th><th>Keterangan</th><th>Tgl Perolehan</th><th class="num">Harga Perolehan</th>
+                  <th>Golongan</th><th class="num">Tarif</th><th class="num">Masa</th><th class="num">Bln</th>
+                  <th class="num">Penyusutan Thn Ini</th><th class="num">Akum. Penyusutan</th><th class="num">NBV</th><th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="s2FaBody"></tbody>
+            </table>
+          </div>
+          <h3>Jurnal Otomatis Akhir Tahun (Sumber: Auto-FA)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tanggal</th><th>Kode</th><th>Nama Akun</th><th>Keterangan</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead>
+              <tbody id="s2JournalBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-nav">
+          <button class="btn btn-secondary prev-step-btn" data-prev="1" type="button">← Kembali ke Step 1</button>
+          <button class="btn btn-primary next-step-btn" data-next="3" type="button">Lanjut ke Step 3: Trial Balance →</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: TRIAL BALANCE -->
+      <div id="step3Panel" class="step-panel hidden">
+        <div class="card">
+          <h2>Step 3: Trial Balance (TB) & Mapping Penggolongan</h2>
+          <div class="actions" style="justify-content:space-between;">
+            <div class="actions">
+              <input id="tbExcelInput" type="file" accept=".xlsx,.xlsm" class="hidden" />
+              <button id="pickTbExcelBtn" class="btn btn-secondary" type="button">Import Saldo Awal / Mapping TB (.xlsx)</button>
+              <button id="recalcTbBtn" class="btn btn-primary" type="button">Hitung Ulang TB</button>
+            </div>
+            <div class="actions">
+              <label style="margin:0;">Filter FS:</label>
+              <select id="tbFsFilter" style="width:auto;">
+                <option value="ALL">Semua (BS & PL)</option>
+                <option value="BS">BS (Neraca)</option>
+                <option value="PL">PL (Laba Rugi)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="s3Alerts"></div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode</th><th>Nama Akun</th><th>FS</th>
+                  <th class="num">Saldo Awal</th><th class="num">Debit GL</th><th class="num">Kredit GL</th>
+                  <th class="num">Before AJE</th><th class="num">AJE</th><th class="num">After AJE</th>
+                  <th>Penggolongan WP</th><th class="num">NDE (C)</th>
+                </tr>
+              </thead>
+              <tbody id="s3TbBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tbConfirmGate" class="alert alert-warn hidden" style="margin-top:12px;">
+          <strong>Konfirmasi Diperlukan:</strong> Terdapat akun tanpa Penggolongan WP atau Saldo Awal / Akhir belum seimbang.
+          <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:500;">
+            <input id="tbConfirmCheck" type="checkbox" style="width:auto;" />
+            Saya mengerti dan tetap ingin melanjutkan ke Step 4 (Working Paper).
+          </label>
+        </div>
+
+        <div class="step-nav">
+          <button class="btn btn-secondary prev-step-btn" data-prev="2" type="button">← Kembali ke Step 2</button>
+          <button id="step3NextBtn" class="btn btn-primary next-step-btn" data-next="4" type="button">Lanjut ke Step 4: Working Paper →</button>
+        </div>
+      </div>
+
+      <!-- STEP 4: WORKING PAPER & TAX -->
+      <div id="step4Panel" class="step-panel hidden">
+        <div class="card">
+          <h2>Step 4: Working Paper (WP) & Perhitungan PPh Badan SPT 1771</h2>
+          <div class="grid-3">
+            <div><label>Kredit Pajak PPh Pasal 22</label><input id="wpPph22" type="number" value="0" /></div>
+            <div><label>Kredit Pajak PPh Pasal 25</label><input id="wpPph25" type="number" value="0" /></div>
+            <div style="display:flex;align-items:flex-end;">
+              <button id="recalcWpBtn" class="btn btn-primary" type="button">Hitung Ulang WP & PPh 1771</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric-card"><div class="metric-label">Total Aset (After AJE)</div><div id="s4Assets" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">Laba Sebelum Pajak</div><div id="s4Ebt" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">Penghasilan Neto Fiskal</div><div id="s4Neto" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">PKP (Rounddown -3)</div><div id="s4Pkp" class="metric-value">Rp 0</div></div>
+          <div class="metric-card"><div class="metric-label">PPh Terutang (Ps. 31E/22%)</div><div id="s4Pph" class="metric-value">Rp 0</div></div>
+        </div>
+        <div id="s4Alerts"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Working Paper (Vertical Analysis % & Before vs After AJE)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead id="s4WpHead"><tr><th>Description</th><th class="num">Before AJE</th><th class="num">%</th><th class="num">After AJE</th><th class="num">%</th><th>Penggolongan SPT</th></tr></thead>
+                <tbody id="s4WpBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Rekonsiliasi Fiskal & Pajak Badan</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Pos Koreksi Fiskal</th><th>Jenis</th><th class="num">Before AJE</th><th class="num">After AJE</th></tr></thead>
+                <tbody id="s4FiscalBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-nav">
+          <button class="btn btn-secondary prev-step-btn" data-prev="3" type="button">← Kembali ke Step 3</button>
+          <button class="btn btn-primary next-step-btn" data-next="5" type="button">Lanjut ke Step 5: BS & PL →</button>
+        </div>
+      </div>
+
+      <!-- STEP 5: BS & PL + EXPORT -->
+      <div id="step5Panel" class="step-panel hidden">
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 style="margin:0;">Step 5: Laporan Posisi Keuangan (BS) & Laba Rugi (PL)</h2>
+            <p class="hint" style="margin:2px 0 0;">Terhubung dinamis ke Working Paper. Ekspor menghasilkan tepat 7 sheet berformula aktif: Status, GL, TB, WP, FA, BS, PL.</p>
+          </div>
+          <button id="exportXlsxBtn2" class="btn btn-success" type="button">Download 7-Sheet Excel (.xlsx)</button>
+        </div>
+
+        <div id="s5Alerts"></div>
+
+        <!-- Balance Sheet Two-Column -->
+        <div class="card">
+          <h3>Neraca / Laporan Posisi Keuangan (BS)</h3>
+          <div class="grid-2">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>AKTIVA</th><th class="num">Jumlah (Rp)</th></tr></thead>
+                <tbody id="s5BsLeft"></tbody>
+              </table>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>KEWAJIBAN DAN EKUITAS</th><th class="num">Jumlah (Rp)</th></tr></thead>
+                <tbody id="s5BsRight"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Profit & Loss -->
+        <div class="card">
+          <h3>Laporan Laba Rugi Komersial & Fiskal (PL)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Keterangan</th><th class="num">Komersial</th>
+                  <th class="num">Koreksi Beda Tetap</th><th class="num">Koreksi Beda Waktu</th><th class="num">Fiskal</th>
+                </tr>
+              </thead>
+              <tbody id="s5PlBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-nav">
+          <button class="btn btn-secondary prev-step-btn" data-prev="4" type="button">← Kembali ke Step 4</button>
+          <span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MODE 3: REKAP SPT MASA (CORETAX 2025+ & LEGACY <=2024)    -->
+    <!-- ========================================================= -->
+    <div id="sptSection" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0 0 4px;">Rekap SPT Masa (PPN, PPh Unifikasi, PPh 21)</h2>
+            <p class="hint" style="margin:0;">Mendukung PDF <strong>CoreTax (2025+)</strong> dan <strong>DJP Online / Legacy (≤2024)</strong>. Ekspor menghasilkan tepat 3 sheet berformula aktif dengan styling Calibri 12.</p>
+          </div>
+          <button id="sptExportBtn" class="btn btn-success" type="button" disabled>Export 3-Sheet Excel (.xlsx)</button>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div>
+            <label for="sptFormatSelect">Format SPT</label>
+            <select id="sptFormatSelect">
+              <option value="auto">Auto-Detect (Default)</option>
+              <option value="coretax">CoreTax (2025+)</option>
+              <option value="legacy">DJP Online / Legacy (≤2024)</option>
+            </select>
+          </div>
+          <div>
+            <label for="sptNamaWp">Nama WP / PKP</label>
+            <input id="sptNamaWp" type="text" placeholder="Otomatis dari PDF..." />
+          </div>
+          <div>
+            <label for="sptTahun">Tahun Pajak</label>
+            <input id="sptTahun" type="number" value="2025" min="2000" max="2100" />
+          </div>
+        </div>
+
+        <div id="sptDropzone" class="dropzone" tabindex="0">
+          <div class="dropzone-title">Klik atau seret banyak PDF SPT Masa ke sini (PPN, Unifikasi, PPh 21)</div>
+          <div class="dropzone-sub">Otomatis mendeteksi format, jenis pajak, masa/tahun, dan status pembetulan (P0/P1/PN).</div>
+          <input id="sptFileInput" type="file" accept=".pdf" multiple class="hidden" />
+        </div>
+      </div>
+
+      <div id="sptAlerts"></div>
+
+      <div id="sptWorkspace" class="hidden">
+        <!-- 12x3 Matrix -->
+        <div class="card">
+          <h3>Matriks Status Upload (12 Masa × 3 Jenis Pajak)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Jenis SPT</th>
+                  <th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>Mei</th><th>Jun</th>
+                  <th>Jul</th><th>Agu</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Des</th>
+                </tr>
+              </thead>
+              <tbody id="sptMatrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Uploaded Files & Revision Override -->
+        <div class="card">
+          <h3>Daftar PDF Terunggah & Kontrol Pembetulan</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>File</th><th>Format</th><th>Jenis</th><th>Masa/Tahun</th><th>Status</th><th>Aktif</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="sptFilesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3-Tab Interactive Preview with Inline Editing -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+            <div class="mode-tabs">
+              <button class="mode-tab spt-subtab active" data-tax="PPN" type="button">PPN</button>
+              <button class="mode-tab spt-subtab" data-tax="PPh Unifikasi" type="button">PPh Unifikasi</button>
+              <button class="mode-tab spt-subtab" data-tax="PPh 21" type="button">PPh 21</button>
+            </div>
+            <span class="hint">Klik nilai angka pada tabel untuk mengedit manual sebelum ekspor Excel.</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead id="sptPreviewHead"></thead>
+              <tbody id="sptPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { expandRkUploads, parseBankPdfClient, exportRkExcelClient } from './js/rkParser.js';
+    import {
+      PENGGOLONGAN_OPTIONS, inspectExcelSheetsClient, parseGlWorkbookClient,
+      consolidateGlRowsClient, parsePriorYearReferenceClient, computeFixedAssetsClient,
+      computeTrialBalanceClient, computeWorkingPaperClient, computeFinancialStatementsClient,
+      parseFaWorkbookClient, parseTbWorkbookClient,
+    } from './js/pipelineEngine.js';
+    import { exportPipelineExcelClient } from './js/pipelineExcel.js';
+    import { parseSptMasaPdfClient } from './js/sptMasaParser.js';
+    import { exportSptMasaExcelClient } from './js/sptMasaExcel.js';
+
+    // ====== FORMATTERS & HELPERS ======
+    const fmtNum = (n) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(Number(n || 0)));
+    const fmtDec = (n) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0));
+    const fmtRp = (n) => 'Rp ' + fmtNum(n);
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    // ====== MODE SWITCHER ======
+    const tabRkBtn = document.getElementById('tabRkBtn');
+    const tabPipeBtn = document.getElementById('tabPipeBtn');
+    const tabSptBtn = document.getElementById('tabSptBtn');
+    const rkSection = document.getElementById('rkSection');
+    const pipeSection = document.getElementById('pipeSection');
+    const sptSection = document.getElementById('sptSection');
+
+    function setMode(mode) {
+      tabRkBtn.classList.toggle('active', mode === 'rk');
+      tabPipeBtn.classList.toggle('active', mode === 'pipe');
+      tabSptBtn.classList.toggle('active', mode === 'spt');
+      rkSection.classList.toggle('hidden', mode !== 'rk');
+      pipeSection.classList.toggle('hidden', mode !== 'pipe');
+      sptSection.classList.toggle('hidden', mode !== 'spt');
+    }
+    tabRkBtn.onclick = () => setMode('rk');
+    tabPipeBtn.onclick = () => setMode('pipe');
+    tabSptBtn.onclick = () => setMode('spt');
+
+    // ====== EXISTING REKENING KORAN -> GL ======
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileListEl = document.getElementById('fileList');
+    const convertBtn = document.getElementById('convertBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const initialInfo = document.getElementById('initialInfo');
+    const errorBox = document.getElementById('errorBox');
+    const resultSection = document.getElementById('resultSection');
+    let selectedFiles = [];
+    let latestExcelBase64 = null;
+    let latestFilename = 'GL_Rekening_Koran.xlsx';
+    let latestRkGlRows = [];
+
+    function renderFileList() {
+      fileListEl.innerHTML = '';
+      selectedFiles.forEach((file, idx) => {
+        const chip = document.createElement('div');
+        chip.className = 'file-chip';
+        chip.innerHTML = `<span>${esc(file.name)} (${Math.max(1, Math.round(file.size / 1024))} KB)</span>`;
+        const rm = document.createElement('button');
+        rm.type = 'button'; rm.textContent = '×';
+        rm.onclick = () => { selectedFiles.splice(idx, 1); renderFileList(); };
+        chip.appendChild(rm);
+        fileListEl.appendChild(chip);
+      });
+      const has = selectedFiles.length > 0;
+      convertBtn.disabled = !has;
+      clearBtn.classList.toggle('hidden', !has);
+      initialInfo.classList.toggle('hidden', has);
+    }
+    function addFiles(files) {
+      for (const f of files) {
+        const l = f.name.toLowerCase();
+        if (l.endsWith('.pdf') || l.endsWith('.zip')) selectedFiles.push(f);
+      }
+      renderFileList();
+    }
+    dropzone.onclick = () => fileInput.click();
+    dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add('dragover'); };
+    dropzone.ondragleave = () => dropzone.classList.remove('dragover');
+    dropzone.ondrop = (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); addFiles(e.dataTransfer.files); };
+    fileInput.onchange = (e) => { addFiles(e.target.files); fileInput.value = ''; };
+    clearBtn.onclick = () => { selectedFiles = []; resultSection.classList.add('hidden'); errorBox.classList.add('hidden'); renderFileList(); };
+
+    let latestRkStatements = [];
+
+    convertBtn.onclick = async () => {
+      if (!selectedFiles.length) return;
+      errorBox.classList.add('hidden');
+      resultSection.classList.add('hidden');
+      convertBtn.disabled = true;
+      const orig = convertBtn.textContent;
+      convertBtn.innerHTML = '<span class="spinner"></span> Memproses PDF...';
+      try {
+        const candidates = await expandRkUploads(selectedFiles);
+        if (!candidates.length) throw new Error('Tidak ditemukan PDF dalam unggahan.');
+        const statements = []; const failures = []; const dupes = [];
+        for (const c of candidates) {
+          try { statements.push(await parseBankPdfClient(c.buffer, c.filename)); }
+          catch (err) { failures.push(err.message); }
+        }
+        if (!statements.length) throw new Error('Tidak ada PDF berhasil diproses.\n' + failures.join('\n'));
+        latestRkStatements = statements;
+
+        const totTx = statements.reduce((s, x) => s + x.transactions.length, 0);
+        const totDeb = statements.reduce((s, x) => s + x.debet, 0);
+        const totKred = statements.reduce((s, x) => s + x.kredit, 0);
+        document.getElementById('mTx').textContent = fmtNum(totTx);
+        document.getElementById('mDebet').textContent = 'Rp ' + fmtDec(totDeb);
+        document.getElementById('mKredit').textContent = 'Rp ' + fmtDec(totKred);
+
+        const alerts = [];
+        if (failures.length) alerts.push(`<div class="alert alert-error"><strong>${failures.length} PDF gagal:</strong><ul>${failures.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`);
+        else alerts.push('<div class="alert alert-success">Seluruh file yang dibaca lolos pemeriksaan yang tersedia.</div>');
+        document.getElementById('statusAlerts').innerHTML = alerts.join('');
+
+        document.getElementById('recapBody').innerHTML = statements.map(r => `
+          <tr>
+            <td>${esc(r.bank)}</td><td>${esc(r.file)}</td><td>${esc(r.rekening)}</td><td>${String(r.month).padStart(2,'0')}/${r.year}</td>
+            <td class="num">${fmtNum(r.transactions.length)}</td><td class="num">${fmtDec(r.saldo_awal)}</td>
+            <td class="num">${fmtDec(r.debet)}</td><td class="num">${fmtDec(r.kredit)}</td><td class="num">${fmtDec(r.saldo_akhir)}</td>
+            <td><span class="badge badge-ok">SESUAI</span></td>
+          </tr>`).join('');
+        const preview = statements.flatMap(s => s.transactions.slice(0, 10).map(t => ({ bank: s.bank, ...t })));
+        document.getElementById('previewBody').innerHTML = preview.map(p => `
+          <tr>
+            <td>${esc(p.bank)}</td><td>${esc(p.tanggal)}</td><td style="white-space:pre-line;">${esc(p.uraian)}</td>
+            <td class="num">${fmtDec(p.debet)}</td><td class="num">${fmtDec(p.kredit)}</td><td class="num">${fmtDec(p.saldo)}</td>
+          </tr>`).join('');
+
+        resultSection.classList.remove('hidden');
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('hidden');
+      } finally {
+        convertBtn.disabled = selectedFiles.length === 0;
+        convertBtn.textContent = orig;
+      }
+    };
+
+    document.getElementById('downloadBtn').onclick = async () => {
+      if (!latestRkStatements.length) return;
+      await exportRkExcelClient(
+        latestRkStatements,
+        document.getElementById('company').value || 'BUKU BANK',
+        document.getElementById('code').value || '111'
+      );
+    };
+
+    // ====== 5-STEP SPT 1771 PIPELINE STATE ======
+    const pipeState = {
+      step: 1,
+      penggolonganOptions: [],
+      glRowsRaw: [],
+      glResult: null,
+      faAssetsInput: [],
+      faResult: null,
+      tbOverrides: {},
+      tbResult: null,
+      wpResult: null,
+      fsResult: null,
+      pendingGlFiles: [],
+      inspectedSheets: [],
+      coaAccounts: [],
+      showAllSheets: false,
+      priorMode: 'A',
+      priorTbAccounts: {},
+      priorWpYears: [],
+      priorWpRows: [],
+    };
+
+    const priorModeSelect = document.getElementById('priorModeSelect');
+    const priorUploadBox = document.getElementById('priorUploadBox');
+    const priorRefInput = document.getElementById('priorRefInput');
+    document.getElementById('pickPriorRefBtn').onclick = () => priorRefInput.click();
+    priorModeSelect.onchange = () => {
+      pipeState.priorMode = priorModeSelect.value;
+      priorUploadBox.classList.toggle('hidden', pipeState.priorMode === 'A');
+      if (pipeState.priorMode === 'A') {
+        pipeState.priorTbAccounts = {};
+        pipeState.priorWpYears = [];
+        pipeState.priorWpRows = [];
+        document.getElementById('priorRefStatus').textContent = '';
+        document.getElementById('priorRolloverSummary').textContent = '';
+      }
+    };
+    priorRefInput.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      showPipeErr('');
+      document.getElementById('priorRefStatus').textContent = `${f.name} — memproses...`;
+      try {
+        const data = await parsePriorYearReferenceClient(await f.arrayBuffer(), pipeState.priorMode);
+        pipeState.priorTbAccounts = data.prior_tb_accounts || {};
+        pipeState.priorWpYears = data.prior_wp_years || [];
+        pipeState.priorWpRows = data.prior_wp_rows || [];
+        const rs = data.rollover_summary || {};
+        document.getElementById('priorRefStatus').textContent = `${f.name} (${rs.account_count || 0} akun)`;
+        document.getElementById('priorRolloverSummary').innerHTML =
+          `Rollover Saldo Awal: <strong>${rs.account_count || 0}</strong> akun | Laba Berjalan → Laba Ditahan: <strong>${fmtRp(rs.rolled_laba_berjalan || 0)}</strong> | Sum(Saldo Awal) = <strong>${fmtRp(rs.sum_saldo_awal || 0)}</strong> ${rs.balanced ? '<span class="badge badge-ok">SEIMBANG</span>' : '<span class="badge badge-err">SELISIH</span>'}` +
+          (pipeState.priorWpYears.length ? ` | Kolom WP Historis: <strong>${esc(pipeState.priorWpYears.join(', '))}</strong>` : '');
+      } catch (err) {
+        showPipeErr(`Gagal membaca referensi: ${err.message}`);
+      }
+      priorRefInput.value = '';
+    };
+
+    const pipeError = document.getElementById('pipeError');
+    function showPipeErr(msg) {
+      if (!msg) { pipeError.classList.add('hidden'); return; }
+      pipeError.textContent = msg;
+      pipeError.classList.remove('hidden');
+    }
+
+    pipeState.penggolonganOptions = PENGGOLONGAN_OPTIONS;
+
+    function goToStep(stepNum) {
+      pipeState.step = stepNum;
+      document.querySelectorAll('.step-btn').forEach(btn => {
+        const s = Number(btn.dataset.step);
+        btn.classList.toggle('active', s === stepNum);
+        btn.classList.toggle('done', s < stepNum);
+      });
+      document.querySelectorAll('.step-panel').forEach((p, i) => {
+        p.classList.toggle('hidden', i + 1 !== stepNum);
+      });
+    }
+
+    document.querySelectorAll('.step-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const target = Number(btn.dataset.step);
+        if (target === 2 && !pipeState.faResult) await runStep2();
+        if (target === 3 && !pipeState.tbResult) await runStep3();
+        if (target === 4 && !pipeState.wpResult) await runStep4();
+        if (target === 5 && !pipeState.fsResult) await runStep5();
+        goToStep(target);
+      };
+    });
+
+    document.querySelectorAll('.next-step-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const next = Number(btn.dataset.next);
+        if (next === 2) await runStep2();
+        if (next === 3) await runStep3();
+        if (next === 4) await runStep4();
+        if (next === 5) await runStep5();
+        goToStep(next);
+      };
+    });
+    document.querySelectorAll('.prev-step-btn').forEach(btn => {
+      btn.onclick = () => goToStep(Number(btn.dataset.prev));
+    });
+
+    // ====== STEP 1 ======
+    const glExcelInput = document.getElementById('glExcelInput');
+    document.getElementById('pickGlExcelBtn').onclick = () => glExcelInput.click();
+    glExcelInput.onchange = async (e) => {
+      showPipeErr('');
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      pipeState.pendingGlFiles = files;
+      document.getElementById('glFileStatus').textContent = `${files[0].name} — memindai sheet...`;
+      try {
+        const buf = await files[0].arrayBuffer();
+        const data = await inspectExcelSheetsClient(buf);
+        pipeState.inspectedSheets = (data.sheets || []).map(s => ({ ...s, selected: !!s.suggested }));
+        pipeState.coaAccounts = data.coa_accounts || [];
+        pipeState.showAllSheets = false;
+        document.getElementById('toggleAllSheetsBtn').textContent = 'Tampilkan Semua Sheet';
+        document.getElementById('glFileStatus').textContent =
+          `${files[0].name} (${pipeState.inspectedSheets.length} sheet ditemukan)`;
+
+        const dl = document.getElementById('coaDatalist');
+        dl.innerHTML = pipeState.coaAccounts.map(a => `<option value="${esc(a.kode_akun)}">${esc(a.nama_akun)}</option>`).join('');
+
+        renderSheetConfigTable();
+        document.getElementById('sheetPickerBox').classList.remove('hidden');
+      } catch (err) {
+        showPipeErr(err?.message || 'Gagal membaca workbook.');
+      } finally {
+        glExcelInput.value = '';
+      }
+    };
+
+    document.getElementById('toggleAllSheetsBtn').onclick = () => {
+      pipeState.showAllSheets = !pipeState.showAllSheets;
+      document.getElementById('toggleAllSheetsBtn').textContent =
+        pipeState.showAllSheets ? 'Tampilkan Kandidat Saja' : 'Tampilkan Semua Sheet';
+      renderSheetConfigTable();
+    };
+
+    function renderSheetConfigTable() {
+      const list = pipeState.showAllSheets
+        ? pipeState.inspectedSheets
+        : pipeState.inspectedSheets.filter(s => s.is_candidate || s.selected);
+      const tbody = document.getElementById('sheetConfigBody');
+      tbody.innerHTML = list.map((s) => {
+        const idx = pipeState.inspectedSheets.indexOf(s);
+        const isMirror = s.mode === 'auto_mirror';
+        return `
+          <tr>
+            <td><input type="checkbox" class="sc-check" data-idx="${idx}" ${s.selected ? 'checked' : ''} /></td>
+            <td>
+              <strong>${esc(s.name)}</strong>
+              ${s.has_saldo_awal ? '<span class="badge badge-warn" style="margin-left:6px;">SALDO AWAL</span>' : ''}
+              ${!s.is_candidate ? '<span class="badge" style="background:#f1f5f9;color:#64748b;margin-left:6px;">Non-GL</span>' : ''}
+            </td>
+            <td class="num">${fmtNum(s.row_estimate)}</td>
+            <td>
+              <select class="inline-input sc-mode" data-idx="${idx}">
+                <option value="auto_mirror" ${isMirror ? 'selected' : ''}>Cash / Bank (Auto-Mirror)</option>
+                <option value="double_entry" ${!isMirror ? 'selected' : ''}>Memo / Journal (Double-Entry)</option>
+              </select>
+            </td>
+            <td><input class="inline-input sc-kode" data-idx="${idx}" list="coaDatalist" type="text" value="${esc(s.counter_kode)}" placeholder="11.01.xx" ${!isMirror ? 'disabled' : ''} /></td>
+            <td><input class="inline-input sc-nama" data-idx="${idx}" type="text" value="${esc(s.counter_nama)}" placeholder="Nama Akun Kas/Bank" ${!isMirror ? 'disabled' : ''} /></td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.sc-check').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].selected = e.target.checked;
+      });
+      tbody.querySelectorAll('.sc-mode').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].mode = e.target.value;
+        renderSheetConfigTable();
+      });
+      tbody.querySelectorAll('.sc-kode').forEach(el => el.onchange = (e) => {
+        const idx = Number(e.target.dataset.idx);
+        const val = e.target.value.trim();
+        pipeState.inspectedSheets[idx].counter_kode = val;
+        const match = pipeState.coaAccounts.find(a => a.kode_akun === val);
+        if (match) {
+          pipeState.inspectedSheets[idx].counter_nama = match.nama_akun;
+          renderSheetConfigTable();
+        }
+      });
+      tbody.querySelectorAll('.sc-nama').forEach(el => el.onchange = (e) => {
+        pipeState.inspectedSheets[Number(e.target.dataset.idx)].counter_nama = e.target.value;
+      });
+    }
+
+    document.getElementById('mergeSheetsBtn').onclick = async () => {
+      const configs = pipeState.inspectedSheets
+        .filter(s => s.selected)
+        .map(s => ({
+          name: s.name,
+          mode: s.mode,
+          counter_kode: s.counter_kode,
+          counter_nama: s.counter_nama,
+        }));
+      if (!configs.length) { showPipeErr('Pilih minimal satu sheet untuk digabungkan.'); return; }
+      await uploadAndMergeGl(pipeState.pendingGlFiles, configs);
+    };
+
+    async function uploadAndMergeGl(files, sheetConfigs) {
+      showPipeErr('');
+      const btn = document.getElementById('mergeSheetsBtn');
+      const orig = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Menggabungkan...';
+      try {
+        let data;
+        if (files.length === 1) {
+          const buf = await files[0].arrayBuffer();
+          data = await parseGlWorkbookClient(buf, sheetConfigs);
+        } else {
+          const allRaw = [];
+          const allStats = [];
+          for (const f of files) {
+            const buf = await f.arrayBuffer();
+            const res = await parseGlWorkbookClient(buf, sheetConfigs);
+            allRaw.push(...(res.rows || []));
+            allStats.push(...(res.breakdown || []));
+          }
+          data = consolidateGlRowsClient(allRaw, allStats.length ? allStats : null);
+        }
+        pipeState.glRowsRaw = data.rows;
+        pipeState.faResult = null;
+        pipeState.tbResult = null;
+        pipeState.wpResult = null;
+        pipeState.fsResult = null;
+        renderStep1(data);
+      } catch (err) {
+        showPipeErr(err?.message || 'Gagal menggabungkan GL.');
+      } finally {
+        btn.disabled = false; btn.textContent = orig;
+      }
+    }
+
+    async function runStep1FromRows(rows) {
+      showPipeErr('');
+      const data = consolidateGlRowsClient(rows);
+      pipeState.glRowsRaw = data.rows;
+      renderStep1(data);
+    }
+
+    function renderStep1(data) {
+      pipeState.glResult = data;
+      document.getElementById('step1Preview').classList.remove('hidden');
+      document.getElementById('s1Rows').textContent = fmtNum(data.row_count);
+      document.getElementById('s1Debet').textContent = fmtDec(data.total_debet);
+      document.getElementById('s1Kredit').textContent = fmtDec(data.total_kredit);
+      document.getElementById('s1Var').textContent = fmtDec(data.variance);
+
+      if (data.balanced) {
+        document.getElementById('s1BalanceAlert').innerHTML =
+          '<div class="alert alert-success">GL Seimbang: Total Debet = Total Kredit (Variance = 0,00).</div>';
+      } else {
+        const bad = (data.unbalanced_sheets || []).length
+          ? ` Sheet tidak seimbang: <strong>${esc(data.unbalanced_sheets.join(', '))}</strong>.`
+          : '';
+        document.getElementById('s1BalanceAlert').innerHTML =
+          `<div class="alert alert-warn">Peringatan: GL belum seimbang (Variance = ${fmtDec(data.variance)}).${bad}</div>`;
+      }
+
+      document.getElementById('s1BreakdownBody').innerHTML = data.breakdown.map(b => {
+        const unbal = Math.abs(Number(b.variance || 0)) >= 0.01;
+        return `
+          <tr style="${unbal ? 'background:#fef2f2;' : ''}">
+            <td><strong>${esc(b.sumber)}</strong></td>
+            <td>${b.mode === 'auto_mirror' ? 'Auto-Mirror' : b.mode === 'double_entry' ? 'Double-Entry' : esc(b.mode)}</td>
+            <td class="num">${fmtNum(b.source_rows ?? b.rows ?? 0)}</td>
+            <td class="num">${fmtNum(b.mirrored_rows ?? 0)}</td>
+            <td class="num"><strong>${fmtNum(b.final_rows ?? b.rows ?? 0)}</strong></td>
+            <td class="num">${fmtDec(b.debet)}</td>
+            <td class="num">${fmtDec(b.kredit)}</td>
+            <td class="num"><span class="badge ${unbal ? 'badge-err' : 'badge-ok'}">${fmtDec(b.variance ?? 0)}</span></td>
+          </tr>`;
+      }).join('');
+      renderGlTable();
+    }
+
+    function renderGlTable() {
+      if (!pipeState.glResult) return;
+      const q = (document.getElementById('glSearchInput').value || '').toLowerCase();
+      const rows = pipeState.glResult.rows.filter(r =>
+        !q || `${r.kode_akun} ${r.nama_akun} ${r.sumber} ${r.keterangan}`.toLowerCase().includes(q)
+      ).slice(0, 200);
+      document.getElementById('s1GlBody').innerHTML = rows.map(r => `
+        <tr>
+          <td>${esc(r.tanggal)}</td><td>${esc(r.kode_akun)}</td><td>${esc(r.nama_akun)}</td>
+          <td>${esc(r.fs)}</td><td>${esc(r.sumber)}</td><td>${esc(r.keterangan)}</td>
+          <td class="num">${fmtNum(r.debet)}</td><td class="num">${fmtNum(r.kredit)}</td>
+          <td class="num">${fmtNum(r.saldo)}</td><td class="num">${r.bulan || ''}</td><td>${esc(r.ket_fiskal)}</td>
+        </tr>`).join('');
+    }
+    document.getElementById('glSearchInput').oninput = renderGlTable;
+
+    // ====== STEP 2: FA ======
+    const faExcelInput = document.getElementById('faExcelInput');
+    document.getElementById('pickFaExcelBtn').onclick = () => faExcelInput.click();
+    faExcelInput.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        pipeState.faAssetsInput = await parseFaWorkbookClient(buf);
+        await runStep2();
+      } catch (err) {
+        showPipeErr(err?.message || 'Gagal membaca file FA.');
+      } finally {
+        faExcelInput.value = '';
+      }
+    };
+
+    document.getElementById('addFaBtn').onclick = async () => {
+      pipeState.faAssetsInput.push({
+        mapping: 'Aset Tetap',
+        keterangan: document.getElementById('newFaKet').value || 'Aset Tetap Baru',
+        waktu_perolehan: document.getElementById('newFaDate').value || '2025-01-01',
+        harga_perolehan: Number(document.getElementById('newFaCost').value || 0),
+        golongan: document.getElementById('newFaGol').value || 'Golongan 1',
+      });
+      await runStep2();
+    };
+    document.getElementById('detectFaBtn').onclick = () => runStep2(true);
+    document.getElementById('recalcFaBtn').onclick = () => runStep2(false);
+
+    async function runStep2(detectFromGl = false) {
+      showPipeErr('');
+      const baseGl = (pipeState.glResult?.rows || pipeState.glRowsRaw).filter(r => r.sumber !== 'Auto-FA');
+      const fy = Number(document.getElementById('pipeYear').value || 2025);
+      const data = computeFixedAssetsClient(pipeState.faAssetsInput, baseGl, fy, detectFromGl);
+      pipeState.faResult = data;
+      pipeState.faAssetsInput = data.assets.map(a => ({
+        mapping: a.mapping, keterangan: a.keterangan, waktu_perolehan: a.waktu_perolehan,
+        harga_perolehan: a.harga_perolehan, golongan: a.golongan, beda_tetap: a.beda_tetap,
+      }));
+      if (data.gl_result) {
+        pipeState.glResult = data.gl_result;
+        renderStep1(data.gl_result);
+      }
+      document.getElementById('s2Cost').textContent = fmtRp(data.total_cost);
+      document.getElementById('s2Depr').textContent = fmtRp(data.total_current_depreciation);
+      document.getElementById('s2Accum').textContent = fmtRp(data.total_accumulated_depreciation);
+      document.getElementById('s2Nbv').textContent = fmtRp(data.total_nbv);
+
+      document.getElementById('s2FaBody').innerHTML = data.assets.map((a, idx) => `
+        <tr>
+          <td>${a.no}</td><td>${esc(a.keterangan)}</td><td>${esc(a.waktu_perolehan)}</td>
+          <td class="num">${fmtNum(a.harga_perolehan)}</td><td>${esc(a.golongan)}</td>
+          <td class="num">${(a.tarif * 100).toFixed(2)}%</td><td class="num">${a.masa_manfaat} th</td>
+          <td class="num">${a.bulan_perolehan}</td><td class="num">${fmtNum(a.penyusutan_tahun_berjalan)}</td>
+          <td class="num">${fmtNum(a.akumulasi_penyusutan)}</td><td class="num">${fmtNum(a.nilai_buku)}</td>
+          <td><button class="btn btn-secondary btn-sm rm-fa-btn" data-idx="${idx}" type="button">Hapus</button></td>
+        </tr>`).join('');
+      document.querySelectorAll('.rm-fa-btn').forEach(b => {
+        b.onclick = async () => { pipeState.faAssetsInput.splice(Number(b.dataset.idx), 1); await runStep2(); };
+      });
+      document.getElementById('s2JournalBody').innerHTML = data.journal_entries.map(j => `
+        <tr><td>${esc(j.tanggal)}</td><td>${esc(j.kode_akun)}</td><td>${esc(j.nama_akun)}</td><td>${esc(j.keterangan)}</td><td class="num">${fmtNum(j.debet)}</td><td class="num">${fmtNum(j.kredit)}</td></tr>
+      `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Belum ada penyusutan tahun berjalan.</td></tr>';
+    }
+
+    // ====== STEP 3: TB ======
+    const tbExcelInput = document.getElementById('tbExcelInput');
+    document.getElementById('pickTbExcelBtn').onclick = () => tbExcelInput.click();
+    tbExcelInput.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        const overrides = await parseTbWorkbookClient(buf);
+        pipeState.tbOverrides = { ...pipeState.tbOverrides, ...overrides };
+        await runStep3();
+      } catch (err) {
+        showPipeErr(err?.message || 'Gagal membaca file TB.');
+      } finally {
+        tbExcelInput.value = '';
+      }
+    };
+    document.getElementById('recalcTbBtn').onclick = runStep3;
+    document.getElementById('tbFsFilter').onchange = renderTbTable;
+
+    const tbConfirmGate = document.getElementById('tbConfirmGate');
+    const tbConfirmCheck = document.getElementById('tbConfirmCheck');
+    const step3NextBtn = document.getElementById('step3NextBtn');
+    function updateStep3Gate() {
+      if (!pipeState.tbResult) return;
+      const c = pipeState.tbResult.checks;
+      const needsConfirm = (pipeState.tbResult.unmapped_accounts || []).length > 0 || !c.awal_balanced || !c.akhir_balanced;
+      tbConfirmGate.classList.toggle('hidden', !needsConfirm);
+      step3NextBtn.disabled = needsConfirm && !tbConfirmCheck.checked;
+    }
+    tbConfirmCheck.onchange = updateStep3Gate;
+
+    async function runStep3() {
+      showPipeErr('');
+      const glRows = pipeState.glResult?.rows || pipeState.glRowsRaw;
+      const data = computeTrialBalanceClient(glRows, pipeState.tbOverrides, pipeState.priorTbAccounts);
+      pipeState.tbResult = data;
+
+      const c = data.checks;
+      const alerts = [
+        `<div class="alert ${c.awal_balanced && c.mutation_balanced && c.akhir_balanced ? 'alert-success' : 'alert-warn'}">
+          <strong>Checks:</strong>
+          Sum(Saldo Awal) = ${fmtRp(c.sum_saldo_awal)} ${c.awal_balanced ? '✓' : '⚠'} |
+          Debit - Kredit = ${fmtRp(c.debit_kredit_diff)} ${c.mutation_balanced ? '✓' : '⚠'} |
+          Sum(Saldo Akhir) = ${fmtRp(c.sum_saldo_after)} ${c.akhir_balanced ? '✓' : '⚠'}
+        </div>`
+      ];
+      if (data.unmapped_accounts.length) {
+        alerts.push(`<div class="alert alert-warn"><strong>Akun belum memiliki Penggolongan WP (${data.unmapped_accounts.length}):</strong> ${esc(data.unmapped_accounts.join(', '))}</div>`);
+      }
+      if ((data.name_conflicts || []).length) {
+        alerts.push(`<div class="alert alert-info"><strong>Perbedaan Nama Akun pada GL (${data.name_conflicts.length} kode):</strong> ${data.name_conflicts.map(x => `${esc(x.kode_akun)} (${x.variants.map(v => esc(v)).join(' / ')})`).join('; ')}</div>`);
+      }
+      document.getElementById('s3Alerts').innerHTML = alerts.join('');
+      tbConfirmCheck.checked = false;
+      updateStep3Gate();
+      renderTbTable();
+    }
+
+    function renderTbTable() {
+      if (!pipeState.tbResult) return;
+      const f = document.getElementById('tbFsFilter').value;
+      const rows = pipeState.tbResult.rows.filter(r => f === 'ALL' || r.fs === f);
+      const optsHtml = (cur) => ['<option value="">-- Pilih --</option>']
+        .concat(pipeState.penggolonganOptions.map(o => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(o)}</option>`)).join('');
+
+      document.getElementById('s3TbBody').innerHTML = rows.map(r => `
+        <tr>
+          <td>${esc(r.kode_akun)}</td>
+          <td>
+            <input class="inline-input tb-name" data-code="${esc(r.kode_akun)}" type="text" value="${esc(r.nama_akun)}" style="width:170px;" />
+            ${r.has_name_conflict ? '<span class="badge badge-warn" title="Nama berbeda di GL">Konflik</span>' : ''}
+          </td>
+          <td>${esc(r.fs)}</td>
+          <td class="num"><input class="inline-input tb-awal" data-code="${esc(r.kode_akun)}" type="number" value="${r.saldo_awal}" style="text-align:right;width:110px;" /></td>
+          <td class="num">${fmtNum(r.debit)}</td><td class="num">${fmtNum(r.kredit)}</td>
+          <td class="num">${fmtNum(r.saldo_before_aje)}</td>
+          <td class="num"><input class="inline-input tb-aje" data-code="${esc(r.kode_akun)}" type="number" value="${r.aje}" style="text-align:right;width:100px;" /></td>
+          <td class="num"><strong>${fmtNum(r.saldo_after_aje)}</strong></td>
+          <td><select class="inline-input tb-map" data-code="${esc(r.kode_akun)}">${optsHtml(r.penggolongan)}</select></td>
+          <td class="num">${fmtNum(r.nde_c)}</td>
+        </tr>`).join('');
+
+      document.querySelectorAll('.tb-name').forEach(inp => inp.onchange = (e) => {
+        const k = e.target.dataset.code;
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), nama_akun: e.target.value.trim() };
+      });
+      document.querySelectorAll('.tb-awal').forEach(inp => inp.onchange = (e) => {
+        const k = e.target.dataset.code;
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), saldo_awal: Number(e.target.value || 0) };
+      });
+      document.querySelectorAll('.tb-aje').forEach(inp => inp.onchange = (e) => {
+        const k = e.target.dataset.code;
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), aje: Number(e.target.value || 0) };
+      });
+      document.querySelectorAll('.tb-map').forEach(sel => sel.onchange = (e) => {
+        const k = e.target.dataset.code;
+        pipeState.tbOverrides[k] = { ...(pipeState.tbOverrides[k] || {}), penggolongan: e.target.value };
+      });
+    }
+
+    // ====== STEP 4: WP ======
+    document.getElementById('recalcWpBtn').onclick = runStep4;
+    async function runStep4() {
+      showPipeErr('');
+      if (!pipeState.tbResult) await runStep3();
+      const data = computeWorkingPaperClient(
+        pipeState.tbResult?.rows || [],
+        pipeState.glResult?.rows || pipeState.glRowsRaw,
+        Number(document.getElementById('wpPph22').value || 0),
+        Number(document.getElementById('wpPph25').value || 0),
+        pipeState.priorMode,
+        pipeState.priorWpYears,
+        pipeState.priorWpRows,
+      );
+      pipeState.wpResult = data;
+      const s = data.summary;
+      const yr = document.getElementById('pipeYear').value || 2025;
+      const hy = data.hist_years || [];
+
+      document.getElementById('s4Assets').textContent = fmtRp(s.total_assets_after);
+      document.getElementById('s4Ebt').textContent = fmtRp(s.ebt_after);
+      document.getElementById('s4Neto').textContent = fmtRp(s.neto_fiskal_after);
+      document.getElementById('s4Pkp').textContent = fmtRp(s.pkp_after);
+      document.getElementById('s4Pph').textContent = fmtRp(s.pph_terutang_after);
+
+      document.getElementById('s4Alerts').innerHTML = s.bs_balanced
+        ? '<div class="alert alert-success">Neraca WP Seimbang: Total Aset = Total Liabilitas & Ekuitas (Selisih = Rp 0).</div>'
+        : `<div class="alert alert-warn">Selisih Neraca WP = ${fmtRp(s.bs_diff_after)}. Periksa kelengkapan Saldo Awal / Penggolongan TB.</div>`;
+
+      document.getElementById('s4WpHead').innerHTML = `<tr><th>Description</th>${hy.map(y => `<th class="num">${esc(y)}</th>`).join('')}<th class="num">${esc(yr)} (C)</th><th class="num">%</th><th class="num">${esc(yr)} (A)</th><th class="num">%</th><th>Penggolongan SPT</th></tr>`;
+      document.getElementById('s4WpBody').innerHTML = data.lines.map(l => `
+        <tr>
+          <td>${esc(l.description)}</td>
+          ${(l.hist_values || []).map(v => `<td class="num">${fmtNum(v)}</td>`).join('')}
+          <td class="num">${fmtNum(l.before_aje)}</td>
+          <td class="num">${Number(l.pct_before || 0).toFixed(1)}%</td>
+          <td class="num">${fmtNum(l.after_aje)}</td>
+          <td class="num">${Number(l.pct_after || 0).toFixed(1)}%</td>
+          <td>${esc(l.penggolongan_spt)}</td>
+        </tr>`).join('');
+
+      document.getElementById('s4FiscalBody').innerHTML = data.fiscal_lines.map(f => `
+        <tr>
+          <td>${esc(f.label)}</td><td>${esc(f.type)}</td>
+          <td class="num">${fmtNum(f.before_aje)}</td><td class="num">${fmtNum(f.after_aje)}</td>
+        </tr>`).join('') + `
+        <tr class="total-row"><td colspan="2">Total Koreksi Fiskal</td><td class="num">${fmtNum(s.koreksi_before)}</td><td class="num">${fmtNum(s.koreksi_after)}</td></tr>
+        <tr class="total-row"><td colspan="2">Penghasilan Neto Fiskal</td><td class="num">${fmtNum(s.neto_fiskal_before)}</td><td class="num">${fmtNum(s.neto_fiskal_after)}</td></tr>
+        <tr class="total-row"><td colspan="2">PKP (ROUNDDOWN -3)</td><td class="num">${fmtNum(s.pkp_before)}</td><td class="num">${fmtNum(s.pkp_after)}</td></tr>
+        <tr class="total-row"><td colspan="2">PPh Terutang (Pasal 31E & 22%)</td><td class="num">${fmtNum(s.pph_terutang_before)}</td><td class="num">${fmtNum(s.pph_terutang_after)}</td></tr>`;
+    }
+
+    // ====== STEP 5: BS & PL ======
+    async function runStep5() {
+      showPipeErr('');
+      if (!pipeState.wpResult) await runStep4();
+      const data = computeFinancialStatementsClient(pipeState.wpResult);
+      pipeState.fsResult = data;
+      const bs = data.bs;
+      const pl = data.pl;
+
+      document.getElementById('s5Alerts').innerHTML = `
+        <div class="alert ${bs.balanced && pl.tied_out ? 'alert-success' : 'alert-warn'}">
+          <strong>Reconciliation:</strong>
+          BS Aktiva vs Pasiva Diff = ${fmtRp(bs.diff)} <span class="badge ${bs.balanced ? 'badge-ok' : 'badge-err'}">${bs.balanced ? 'PASS' : 'FAIL'}</span> |
+          PL Fiskal vs WP Neto Fiskal Diff = ${fmtRp(pl.wp_tie_out_diff)} <span class="badge ${pl.tied_out ? 'badge-ok' : 'badge-err'}">${pl.tied_out ? 'PASS' : 'FAIL'}</span>
+        </div>`;
+
+      document.getElementById('s5BsLeft').innerHTML =
+        '<tr><td colspan="2"><strong>AKTIVA LANCAR</strong></td></tr>' +
+        bs.aktiva_lancar.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>Jumlah Aktiva Lancar</td><td class="num">${fmtNum(bs.total_aktiva_lancar)}</td></tr>` +
+        '<tr><td colspan="2"><strong>AKTIVA TETAP</strong></td></tr>' +
+        bs.aktiva_tetap.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>Jumlah Aktiva Tetap</td><td class="num">${fmtNum(bs.total_aktiva_tetap)}</td></tr>` +
+        `<tr class="total-row"><td>JUMLAH AKTIVA</td><td class="num">${fmtNum(bs.total_aktiva)}</td></tr>`;
+
+      document.getElementById('s5BsRight').innerHTML =
+        '<tr><td colspan="2"><strong>KEWAJIBAN</strong></td></tr>' +
+        bs.kewajiban.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>Jumlah Kewajiban</td><td class="num">${fmtNum(bs.total_kewajiban)}</td></tr>` +
+        '<tr><td colspan="2"><strong>EKUITAS</strong></td></tr>' +
+        bs.ekuitas.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmtNum(x.amount)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>Jumlah Ekuitas</td><td class="num">${fmtNum(bs.total_ekuitas)}</td></tr>` +
+        `<tr class="total-row"><td>JUMLAH KEWAJIBAN DAN EKUITAS</td><td class="num">${fmtNum(bs.total_pasiva)}</td></tr>`;
+
+      document.getElementById('s5PlBody').innerHTML =
+        `<tr><td><strong>Penjualan</strong></td><td class="num">${fmtNum(pl.penjualan.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.penjualan.fiskal)}</td></tr>` +
+        `<tr><td><strong>Harga Pokok Penjualan</strong></td><td class="num">${fmtNum(pl.hpp.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.hpp.fiskal)}</td></tr>` +
+        `<tr class="total-row"><td>LABA KOTOR</td><td class="num">${fmtNum(pl.laba_kotor.komersial)}</td><td class="num">0</td><td class="num">0</td><td class="num">${fmtNum(pl.laba_kotor.fiskal)}</td></tr>` +
+        '<tr><td colspan="5"><strong>BEBAN OPERASIONAL</strong></td></tr>' +
+        pl.opex_rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${fmtNum(r.komersial)}</td><td class="num">${fmtNum(r.beda_tetap)}</td><td class="num">${fmtNum(r.beda_waktu)}</td><td class="num">${fmtNum(r.fiskal)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>JUMLAH BEBAN OPERASIONAL</td><td class="num">${fmtNum(pl.total_opex.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.total_opex.fiskal)}</td></tr>` +
+        `<tr class="total-row"><td>LABA (RUGI) OPERASI</td><td class="num">${fmtNum(pl.laba_operasi.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.laba_operasi.fiskal)}</td></tr>` +
+        '<tr><td colspan="5"><strong>PENDAPATAN (BEBAN) DILUAR USAHA</strong></td></tr>' +
+        pl.other_rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${fmtNum(r.komersial)}</td><td class="num">${fmtNum(r.beda_tetap)}</td><td class="num">${fmtNum(r.beda_waktu)}</td><td class="num">${fmtNum(r.fiskal)}</td></tr>`).join('') +
+        `<tr class="total-row"><td>LABA SEBELUM PAJAK PENGHASILAN</td><td class="num">${fmtNum(pl.ebt.komersial)}</td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.ebt.fiskal)}</td></tr>` +
+        `<tr><td><strong>PPh Terutang</strong></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"><strong>${fmtNum(pl.pph_terutang)}</strong></td></tr>` +
+        `<tr class="total-row"><td>PPh Kurang Bayar / (Lebih Bayar)</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num">${fmtNum(pl.pph_kurang_lebih)}</td></tr>`;
+    }
+
+    // ====== EXPORT 7-SHEET EXCEL ======
+    async function exportPipelineXlsx() {
+      showPipeErr('');
+      if (!pipeState.wpResult) await runStep4();
+      try {
+        await exportPipelineExcelClient({
+          companyName: document.getElementById('pipeCompany').value || 'PERUSAHAAN',
+          fiscalYear: Number(document.getElementById('pipeYear').value || 2025),
+          glRows: pipeState.glResult?.rows || pipeState.glRowsRaw,
+          faAssets: pipeState.faResult?.assets || pipeState.faAssetsInput,
+          tbRows: pipeState.tbResult?.rows || [],
+          wpResult: pipeState.wpResult || {},
+          pph22: Number(document.getElementById('wpPph22').value || 0),
+          pph25: Number(document.getElementById('wpPph25').value || 0),
+        });
+      } catch (err) {
+        showPipeErr(err?.message || 'Gagal mengekspor Excel.');
+      }
+    }
+    document.getElementById('exportXlsxBtn').onclick = exportPipelineXlsx;
+    document.getElementById('exportXlsxBtn2').onclick = exportPipelineXlsx;
+
+    // ====== SAMPLE DATA LOADER ======
+    document.getElementById('loadSampleBtn').onclick = async () => {
+      const sampleGl = [
+        { tanggal: '2025-01-05', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Setoran Modal Awal', debet: 1000000000, kredit: 0 },
+        { tanggal: '2025-01-05', kode_akun: '31.01.01', nama_akun: 'Modal Saham', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Setoran Modal Awal', debet: 0, kredit: 1000000000 },
+        { tanggal: '2025-03-10', kode_akun: '12.01.01', nama_akun: 'Inventaris Kantor', fs: 'BS', sumber: 'GL', keterangan: 'Pembelian Laptop & Server', debet: 48000000, kredit: 0 },
+        { tanggal: '2025-03-10', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Laptop & Server', debet: 0, kredit: 48000000 },
+        { tanggal: '2025-06-15', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL frm AR', keterangan: 'Penerimaan Penjualan', debet: 3500000000, kredit: 0 },
+        { tanggal: '2025-06-15', kode_akun: '40.01.01', nama_akun: 'Penjualan', fs: 'PL', sumber: 'GL frm AR', keterangan: 'Penjualan Barang Dagang', debet: 0, kredit: 3500000000 },
+        { tanggal: '2025-07-20', kode_akun: '50.01.01', nama_akun: 'Beban Pokok Penjualan', fs: 'PL', sumber: 'GL', keterangan: 'Pembelian Persediaan Terjual', debet: 2200000000, kredit: 0 },
+        { tanggal: '2025-07-20', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Supplier', debet: 0, kredit: 2200000000 },
+        { tanggal: '2025-09-01', kode_akun: '60.01.01', nama_akun: 'Beban Gaji', fs: 'PL', sumber: 'GL', keterangan: 'Gaji Karyawan 2025', debet: 360000000, kredit: 0 },
+        { tanggal: '2025-09-01', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'GL', keterangan: 'Pembayaran Gaji', debet: 0, kredit: 360000000 },
+        { tanggal: '2025-11-30', kode_akun: '11.01.01', nama_akun: 'Bank Mandiri', fs: 'BS', sumber: 'Bank Mandiri', keterangan: 'Bunga Bank / Jasa Giro', debet: 12000000, kredit: 0 },
+        { tanggal: '2025-11-30', kode_akun: '80.01.01', nama_akun: 'Pendapatan Bunga Bank', fs: 'PL', sumber: 'Bank Mandiri', keterangan: 'Bunga Bank / Jasa Giro', debet: 0, kredit: 12000000, nde_c: -12000000, nde_a: -12000000, ket_fiskal: 'Final' },
+      ];
+      pipeState.faAssetsInput = [
+        { mapping: 'Aset Tetap', keterangan: 'Pembelian Laptop & Server', waktu_perolehan: '2025-03-10', harga_perolehan: 48000000, golongan: 'Golongan 1' }
+      ];
+      pipeState.tbOverrides = {};
+      await runStep1FromRows(sampleGl);
+      await runStep2(false);
+      await runStep3();
+      await runStep4();
+      await runStep5();
+      goToStep(1);
+    };
+
+    // ====== REKAP SPT MASA ======
+    const sptState = {
+      records: [],       // { id, active, ...record }
+      activeTaxTab: 'PPN',
+      nextId: 1,
+    };
+
+    const sptDropzone = document.getElementById('sptDropzone');
+    const sptFileInput = document.getElementById('sptFileInput');
+    const sptFormatSelect = document.getElementById('sptFormatSelect');
+    const sptExportBtn = document.getElementById('sptExportBtn');
+
+    sptDropzone.onclick = () => sptFileInput.click();
+    sptDropzone.ondragover = (e) => { e.preventDefault(); sptDropzone.classList.add('dragover'); };
+    sptDropzone.ondragleave = () => sptDropzone.classList.remove('dragover');
+    sptDropzone.ondrop = (e) => { e.preventDefault(); sptDropzone.classList.remove('dragover'); uploadSptPdfs(e.dataTransfer.files); };
+    sptFileInput.onchange = (e) => { uploadSptPdfs(e.target.files); sptFileInput.value = ''; };
+    sptFormatSelect.onchange = () => renderSptAll();
+
+    document.querySelectorAll('.spt-subtab').forEach(btn => {
+      btn.onclick = () => {
+        sptState.activeTaxTab = btn.dataset.tax;
+        document.querySelectorAll('.spt-subtab').forEach(b => b.classList.toggle('active', b === btn));
+        renderSptPreview();
+      };
+    });
+
+    async function uploadSptPdfs(fileList) {
+      const files = Array.from(fileList || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      if (!files.length) return;
+      const forcedFormat = sptFormatSelect.value;
+      const records = [];
+      const errors = [];
+      for (const f of files) {
+        try {
+          const buf = await f.arrayBuffer();
+          const rec = await parseSptMasaPdfClient(buf, f.name, forcedFormat);
+          records.push(rec);
+        } catch (err) {
+          errors.push(`${f.name}: ${err?.message || 'Gagal membaca PDF'}`);
+        }
+      }
+
+      const alerts = [];
+      if (errors.length) {
+        alerts.push(`<div class="alert alert-error"><strong>Gagal membaca ${errors.length} PDF:</strong><ul>${errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`);
+      }
+
+      for (const rec of records) {
+        sptState.records.push({ id: sptState.nextId++, active: true, ...rec });
+      }
+      autoActivateHighestRevisions();
+
+      // Auto-fill WP name & year if empty
+      const firstRec = sptState.records[0];
+      if (firstRec) {
+        if (!document.getElementById('sptNamaWp').value && firstRec.meta.nama_wp) {
+          document.getElementById('sptNamaWp').value = firstRec.meta.nama_wp;
+        }
+        if (firstRec.meta.tahun) {
+          document.getElementById('sptTahun').value = firstRec.meta.tahun;
+        }
+      }
+
+      renderSptAll(alerts);
+    }
+
+    function autoActivateHighestRevisions() {
+      const best = {};
+      for (const r of sptState.records) {
+        const key = `${r.format}|${r.tax_type}|${r.meta.masa}`;
+        if (!best[key] || r.meta.pembetulan > best[key].meta.pembetulan) {
+          best[key] = r;
+        }
+      }
+      for (const r of sptState.records) {
+        const key = `${r.format}|${r.tax_type}|${r.meta.masa}`;
+        r.active = (best[key] === r);
+      }
+    }
+
+    function getTargetSptFormat() {
+      const sel = sptFormatSelect.value;
+      if (sel !== 'auto') return sel;
+      const fmts = [...new Set(sptState.records.map(r => r.format))];
+      return fmts[0] || 'coretax';
+    }
+
+    function renderSptAll(extraAlerts = []) {
+      const hasRecs = sptState.records.length > 0;
+      document.getElementById('sptWorkspace').classList.toggle('hidden', !hasRecs);
+      sptExportBtn.disabled = !hasRecs;
+
+      const fmts = [...new Set(sptState.records.map(r => r.format))];
+      const alerts = [...extraAlerts];
+      if (fmts.length > 1) {
+        alerts.push('<div class="alert alert-warn"><strong>Peringatan Format Campuran:</strong> Terdeteksi PDF CoreTax dan Legacy sekaligus. Pilih <code>CoreTax (2025+)</code> atau <code>Legacy (≤2024)</code> pada Format SPT di atas agar ekspor 3-sheet konsisten.</div>');
+      }
+      document.getElementById('sptAlerts').innerHTML = alerts.join('');
+
+      renderSptMatrix();
+      renderSptFilesTable();
+      renderSptPreview();
+    }
+
+    function renderSptMatrix() {
+      const targetFmt = getTargetSptFormat();
+      const types = ['PPN', 'PPh Unifikasi', 'PPh 21'];
+      const tbody = document.getElementById('sptMatrixBody');
+      tbody.innerHTML = types.map(tt => {
+        const cells = [];
+        for (let m = 1; m <= 12; m++) {
+          const rec = sptState.records.find(r => r.active && r.format === targetFmt && r.tax_type === tt && r.meta.masa === m);
+          cells.push(rec
+            ? `<td><span class="badge badge-ok">OK (${esc(rec.meta.status_code)})</span></td>`
+            : `<td style="color:var(--muted);text-align:center;">-</td>`);
+        }
+        return `<tr><td><strong>${esc(tt)}</strong></td>${cells.join('')}</tr>`;
+      }).join('');
+    }
+
+    function renderSptFilesTable() {
+      const tbody = document.getElementById('sptFilesBody');
+      tbody.innerHTML = sptState.records.map(r => `
+        <tr>
+          <td>${esc(r.filename)}</td>
+          <td><span class="badge" style="background:#f1f5f9;color:#334155;">${r.format === 'coretax' ? 'CoreTax' : 'Legacy'}</span></td>
+          <td>${esc(r.tax_type)}</td>
+          <td>Masa ${r.meta.masa} / ${r.meta.tahun}</td>
+          <td><span class="badge ${r.meta.pembetulan > 0 ? 'badge-warn' : 'badge-ok'}">${esc(r.meta.status_code)}</span></td>
+          <td><input type="radio" name="act_${esc(r.format)}_${esc(r.tax_type)}_${r.meta.masa}" ${r.active ? 'checked' : ''} data-id="${r.id}" class="spt-act-radio" /></td>
+          <td><button class="btn btn-secondary btn-sm spt-rm-btn" data-id="${r.id}" type="button">Hapus</button></td>
+        </tr>`).join('');
+
+      tbody.querySelectorAll('.spt-act-radio').forEach(el => {
+        el.onchange = () => {
+          const id = Number(el.dataset.id);
+          const target = sptState.records.find(x => x.id === id);
+          if (!target) return;
+          for (const x of sptState.records) {
+            if (x.format === target.format && x.tax_type === target.tax_type && x.meta.masa === target.meta.masa) {
+              x.active = (x.id === id);
+            }
+          }
+          renderSptAll();
+        };
+      });
+      tbody.querySelectorAll('.spt-rm-btn').forEach(el => {
+        el.onclick = () => {
+          const id = Number(el.dataset.id);
+          sptState.records = sptState.records.filter(x => x.id !== id);
+          autoActivateHighestRevisions();
+          renderSptAll();
+        };
+      });
+    }
+
+    function renderSptPreview() {
+      const targetFmt = getTargetSptFormat();
+      const tt = sptState.activeTaxTab;
+      const activeByMonth = {};
+      for (const r of sptState.records) {
+        if (r.active && r.format === targetFmt && r.tax_type === tt) {
+          activeByMonth[r.meta.masa] = r;
+        }
+      }
+      const head = document.getElementById('sptPreviewHead');
+      const body = document.getElementById('sptPreviewBody');
+      const monthsLoaded = Object.keys(activeByMonth).map(Number).sort((a, b) => a - b);
+
+      if (!monthsLoaded.length) {
+        head.innerHTML = '<tr><th>Info</th></tr>';
+        body.innerHTML = `<tr><td style="color:var(--muted);">Belum ada PDF ${esc(tt)} (${targetFmt === 'coretax' ? 'CoreTax' : 'Legacy'}) yang aktif.</td></tr>`;
+        return;
+      }
+
+      const mNames = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+      if (tt === 'PPN') {
+        head.innerHTML = `<tr><th>Kode</th><th>Uraian</th>${monthsLoaded.map(m => `<th class="num">${mNames[m-1]} DPP</th><th class="num">${mNames[m-1]} PPN</th>`).join('')}</tr>`;
+        const keys = targetFmt === 'coretax'
+          ? ['I.A.1','I.A.2','I.A.3','I.A.4','I.A.5','I.A.6','I.A.7','I.A.8','I.A.9','I.B','II.A','II.B','II.C','II.D','II.E','II.F','II.H','II.I']
+          : ['I.A.1','I.A.2','I.A.3','I.A.4','I.A.5','I.B','AB_II_A','AB_II_B','AB_II_C'];
+        body.innerHTML = keys.map(k => `
+          <tr>
+            <td><strong>${esc(k)}</strong></td><td>${esc(k)}</td>
+            ${monthsLoaded.map(m => {
+              const rec = activeByMonth[m];
+              const item = rec.data[k] || { dpp: 0, ppn: 0 };
+              return `
+                <td class="num"><input class="inline-input spt-edit-ppn" data-id="${rec.id}" data-key="${k}" data-field="dpp" type="number" value="${item.dpp || 0}" style="text-align:right;width:120px;" /></td>
+                <td class="num"><input class="inline-input spt-edit-ppn" data-id="${rec.id}" data-key="${k}" data-field="ppn" type="number" value="${item.ppn || 0}" style="text-align:right;width:120px;" /></td>`;
+            }).join('')}
+          </tr>`).join('');
+        body.querySelectorAll('.spt-edit-ppn').forEach(inp => inp.onchange = () => {
+          const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+          if (!rec) return;
+          rec.data[inp.dataset.key] = rec.data[inp.dataset.key] || { dpp: 0, ppn: 0 };
+          rec.data[inp.dataset.key][inp.dataset.field] = Number(inp.value || 0);
+        });
+      } else if (tt === 'PPh Unifikasi') {
+        head.innerHTML = `<tr><th>Pos</th>${monthsLoaded.map(m => targetFmt === 'coretax'
+          ? `<th class="num">${mNames[m-1]} Setor Sendiri</th><th class="num">${mNames[m-1]} Pot/Put</th><th class="num">${mNames[m-1]} Harus Disetor</th>`
+          : `<th class="num">${mNames[m-1]} Terutang</th><th class="num">${mNames[m-1]} Disetor</th>`).join('')}</tr>`;
+        const keys = targetFmt === 'coretax' ? ['1','2','3','4','5'] : ['1','2','4','5','6','7','8','11'];
+        const labels = targetFmt === 'coretax'
+          ? {'1':'1. PPh Pasal 4(2)','2':'2. PPh Pasal 15','3':'3. PPh Pasal 22','4':'4. PPh Pasal 23','5':'5. PPh Pasal 26'}
+          : {'1':'1. Pasal 4(2) Setor Sendiri','2':'2. Pasal 15 Setor Sendiri','4':'4. Pasal 22','5':'5. Pasal 26','6':'6. Pasal 23','7':'7. Pasal 4(2)','8':'8. Pasal 15','11':'11. SPT Dibetulkan'};
+        body.innerHTML = keys.map(k => `
+          <tr>
+            <td><strong>${esc(labels[k])}</strong></td>
+            ${monthsLoaded.map(m => {
+              const rec = activeByMonth[m];
+              const arr = rec.data.rows[k] || [0,0,0,0,0,0];
+              if (targetFmt === 'coretax') {
+                return `
+                  <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="1" type="number" value="${arr[1]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><strong>${fmtNum((arr[0]||0)+(arr[1]||0)-(arr[2]||0))}</strong></td>`;
+              }
+              return `
+                <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:110px;" /></td>
+                <td class="num"><input class="inline-input spt-edit-unif" data-id="${rec.id}" data-key="${k}" data-idx="2" type="number" value="${arr[2]||0}" style="text-align:right;width:110px;" /></td>`;
+            }).join('')}
+          </tr>`).join('');
+        body.querySelectorAll('.spt-edit-unif').forEach(inp => inp.onchange = () => {
+          const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+          if (!rec) return;
+          rec.data.rows[inp.dataset.key][Number(inp.dataset.idx)] = Number(inp.value || 0);
+          renderSptPreview();
+        });
+      } else {
+        head.innerHTML = `<tr><th>Uraian</th>${monthsLoaded.map(m => targetFmt === 'coretax'
+          ? `<th class="num">${mNames[m-1]} (Rp)</th>`
+          : `<th class="num">${mNames[m-1]} Penerima</th><th class="num">${mNames[m-1]} Bruto</th><th class="num">${mNames[m-1]} Pajak</th>`).join('')}</tr>`;
+        if (targetFmt === 'coretax') {
+          const keys = [['B_1','PPh 21 Dipotong (411121-100)'],['B_2','Kelebihan Masa Sebelumnya'],['B_3','Pembayaran SP2D'],['B_5','SPT Dibetulkan'],['B_DTP','PPh 21 DTP'],['C_1','PPh 26 Dipotong (411127-100)'],['C_DTP','PPh 26 DTP']];
+          body.innerHTML = keys.map(([k, lbl]) => `
+            <tr>
+              <td><strong>${esc(lbl)}</strong></td>
+              ${monthsLoaded.map(m => {
+                const rec = activeByMonth[m];
+                return `<td class="num"><input class="inline-input spt-edit-21" data-id="${rec.id}" data-key="${k}" type="number" value="${rec.data[k]||0}" style="text-align:right;width:120px;" /></td>`;
+              }).join('')}
+            </tr>`).join('');
+          body.querySelectorAll('.spt-edit-21').forEach(inp => inp.onchange = () => {
+            const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+            if (rec) rec.data[inp.dataset.key] = Number(inp.value || 0);
+          });
+        } else {
+          const keys = ['1','2','3','4a','4b','4c','4d','4e','4f','5','6','7','8','9','10','12','13','16','18'];
+          body.innerHTML = keys.map(k => `
+            <tr>
+              <td><strong>${esc(k)}</strong></td>
+              ${monthsLoaded.map(m => {
+                const rec = activeByMonth[m];
+                const arr = rec.data.rows[k] || [0,0,0];
+                return `
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="0" type="number" value="${arr[0]||0}" style="text-align:right;width:80px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="1" type="number" value="${arr[1]||0}" style="text-align:right;width:110px;" /></td>
+                  <td class="num"><input class="inline-input spt-edit-21l" data-id="${rec.id}" data-key="${k}" data-idx="2" type="number" value="${arr[2]||0}" style="text-align:right;width:110px;" /></td>`;
+              }).join('')}
+            </tr>`).join('');
+          body.querySelectorAll('.spt-edit-21l').forEach(inp => inp.onchange = () => {
+            const rec = sptState.records.find(x => x.id === Number(inp.dataset.id));
+            if (rec) rec.data.rows[inp.dataset.key][Number(inp.dataset.idx)] = Number(inp.value || 0);
+          });
+        }
+      }
+    }
+
+    sptExportBtn.onclick = async () => {
+      const targetFmt = getTargetSptFormat();
+      const active = sptState.records.filter(r => r.active && r.format === targetFmt);
+      await exportSptMasaExcelClient({
+        fmt: targetFmt,
+        namaWp: document.getElementById('sptNamaWp').value || 'WAJIB PAJAK',
+        tahun: Number(document.getElementById('sptTahun').value || 2025),
+        records: active,
+      });
+    };
+  </script>
+</body>
+</html>
